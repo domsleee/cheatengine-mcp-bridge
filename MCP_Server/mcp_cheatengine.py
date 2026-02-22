@@ -3,9 +3,11 @@ import os
 import json
 import struct
 import time
+import threading
 import traceback
 
 import win32file
+import win32pipe
 import pywintypes
 from mcp.server.fastmcp import FastMCP
 
@@ -26,6 +28,18 @@ def format_result(result):
 PIPE_NAME = r"\\.\pipe\CE_MCP_Bridge_v99"
 MCP_SERVER_NAME = "cheatengine"
 
+DEFAULT_COMMAND_TIMEOUT = 30.0
+SLOW_COMMAND_TIMEOUTS = {
+    "generate_signature": 120.0,
+    "scan_all": 60.0,
+    "aob_scan": 60.0,
+    "search_string": 60.0,
+    "dissect_structure": 45.0,
+    "find_references": 60.0,
+    "find_call_references": 60.0,
+    "analyze_function": 45.0,
+}
+
 # ============================================================================
 # CE BRIDGE CLIENT (uses CE's built-in openLuaServer)
 # ============================================================================
@@ -35,13 +49,21 @@ class CEBridgeClient:
 
     def __init__(self):
         self.handle = None
+        self._lock = threading.Lock()
+        self._deadline = None
 
     def _read_exact(self, n):
-        """Read exactly n bytes from pipe."""
+        """Read exactly n bytes from pipe, with deadline-based timeout via polling."""
         data = b""
         while len(data) < n:
-            _, chunk = win32file.ReadFile(self.handle, n - len(data))
-            data += bytes(chunk)
+            if self._deadline and time.monotonic() > self._deadline:
+                raise TimeoutError("Pipe read timed out")
+            _, avail, _ = win32pipe.PeekNamedPipe(self.handle, 0)
+            if avail > 0:
+                _, chunk = win32file.ReadFile(self.handle, min(avail, n - len(data)))
+                data += bytes(chunk)
+            else:
+                time.sleep(0.01)
         return data
 
     def _read_typed_value(self):
@@ -78,7 +100,7 @@ class CEBridgeClient:
             self.handle = None
             return False
 
-    def call_function(self, func_name, str_param):
+    def _call_function_sync(self, func_name, str_param):
         """Call a CE Lua function via Command 3 with one string param, expect one string return."""
         # Command 3: ExecuteLuaFunction
         name_bytes = func_name.encode('utf-8')
@@ -100,55 +122,74 @@ class CEBridgeClient:
             return self._read_typed_value()
         return None
 
+    def call_function(self, func_name, str_param, timeout=DEFAULT_COMMAND_TIMEOUT):
+        """Call a CE Lua function with a timeout via non-blocking pipe polling."""
+        self._deadline = time.monotonic() + timeout
+        try:
+            return self._call_function_sync(func_name, str_param)
+        except TimeoutError:
+            self.close()
+            raise TimeoutError(
+                f"Command timed out after {timeout}s (function: {func_name}). "
+                f"The pipe was closed to recover. Next call will auto-reconnect."
+            )
+        finally:
+            self._deadline = None
+
     def send_command(self, method, params=None):
         """Send JSON-RPC command to CE via openLuaServer's executeCommand."""
-        max_retries = 2
-        last_error = None
+        timeout = SLOW_COMMAND_TIMEOUTS.get(method, DEFAULT_COMMAND_TIMEOUT)
 
-        for attempt in range(max_retries):
-            if not self.handle:
-                if not self.connect():
-                    raise ConnectionError(
-                        "Cheat Engine not connected. Run openLuaServer('CE_MCP_Bridge_v99') in CE."
-                    )
+        with self._lock:
+            max_retries = 2
+            last_error = None
 
-            request = {
-                "jsonrpc": "2.0",
-                "method": method,
-                "params": params or {},
-                "id": int(time.time() * 1000)
-            }
+            for attempt in range(max_retries):
+                if not self.handle:
+                    if not self.connect():
+                        raise ConnectionError(
+                            "Cheat Engine not connected. Run openLuaServer('CE_MCP_Bridge_v99') in CE."
+                        )
 
-            try:
-                result_str = self.call_function("executeCommand", json.dumps(request))
+                request = {
+                    "jsonrpc": "2.0",
+                    "method": method,
+                    "params": params or {},
+                    "id": int(time.time() * 1000)
+                }
 
-                if result_str is None:
+                try:
+                    result_str = self.call_function("executeCommand", json.dumps(request), timeout=timeout)
+
+                    if result_str is None:
+                        self.close()
+                        last_error = ConnectionError("CE returned nil")
+                        continue
+
+                    response = json.loads(result_str)
+
+                    if 'error' in response:
+                        return {"success": False, "error": str(response['error'])}
+                    if 'result' in response:
+                        return response['result']
+                    return response
+
+                except TimeoutError:
+                    return {"success": False, "error": f"Command '{method}' timed out after {timeout}s. The connection was reset and will auto-reconnect on next call."}
+                except pywintypes.error as e:
                     self.close()
-                    last_error = ConnectionError("CE returned nil")
-                    continue
+                    last_error = ConnectionError(f"Pipe communication failed: {e}")
+                    if attempt < max_retries - 1:
+                        continue
+                except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                    self.close()
+                    last_error = ConnectionError(f"Invalid response from CE: {e}")
+                    if attempt < max_retries - 1:
+                        continue
 
-                response = json.loads(result_str)
-
-                if 'error' in response:
-                    return {"success": False, "error": str(response['error'])}
-                if 'result' in response:
-                    return response['result']
-                return response
-
-            except pywintypes.error as e:
-                self.close()
-                last_error = ConnectionError(f"Pipe communication failed: {e}")
-                if attempt < max_retries - 1:
-                    continue
-            except (json.JSONDecodeError, UnicodeDecodeError) as e:
-                self.close()
-                last_error = ConnectionError(f"Invalid response from CE: {e}")
-                if attempt < max_retries - 1:
-                    continue
-
-        if last_error:
-            raise last_error
-        raise ConnectionError("Unknown communication error")
+            if last_error:
+                raise last_error
+            raise ConnectionError("Unknown communication error")
 
     def close(self):
         if self.handle:

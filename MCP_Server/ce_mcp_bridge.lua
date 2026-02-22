@@ -1306,13 +1306,13 @@ end
 local function cmd_evaluate_lua(params)
     local code = params.code
     if not code then return { success = false, error = "No code provided" } end
-    
+
     local fn, err = loadstring(code)
     if not fn then return { success = false, error = "Compile error: " .. tostring(err) } end
-    
+
     local ok, result = pcall(fn)
     if not ok then return { success = false, error = "Runtime error: " .. tostring(result) } end
-    
+
     return { success = true, result = tostring(result) }
 end
 
@@ -2137,26 +2137,37 @@ local commandHandlers = {
 -- MAIN COMMAND PROCESSOR
 -- ============================================================================
 
+local COMMAND_TIMEOUT = 10  -- seconds; debug.sethook kills runaway Lua code
+
 function executeCommand(jsonRequest)
     local ok, request = pcall(json.decode, jsonRequest)
     if not ok or not request then
         return json.encode({ jsonrpc = "2.0", error = { code = -32700, message = "Parse error" }, id = nil })
     end
-    
+
     local method = request.method
     local params = request.params or {}
     local id = request.id
-    
+
     local handler = commandHandlers[method]
     if not handler then
         return json.encode({ jsonrpc = "2.0", error = { code = -32601, message = "Method not found: " .. tostring(method) }, id = id })
     end
-    
+
+    local startTime = os.clock()
+    debug.sethook(function()
+        if os.clock() - startTime > COMMAND_TIMEOUT then
+            error("Command '" .. tostring(method) .. "' timed out after " .. COMMAND_TIMEOUT .. "s")
+        end
+    end, "", 500000)
+
     local ok2, result = pcall(handler, params)
+    debug.sethook()
+
     if not ok2 then
         return json.encode({ jsonrpc = "2.0", error = { code = -32603, message = "Internal error: " .. tostring(result) }, id = id })
     end
-    
+
     return json.encode({ jsonrpc = "2.0", result = result, id = id })
 end
 
