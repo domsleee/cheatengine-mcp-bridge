@@ -2110,7 +2110,7 @@ local commandHandlers = {
     evaluate_lua = cmd_evaluate_lua,
     
     -- High-Level Analysis Tools
-    dissect_structure = cmd_dissect_structure,
+    -- dissect_structure = cmd_dissect_structure,  -- disabled: autoGuess hangs in CE C code, bypasses Lua timeout
     get_thread_list = cmd_get_thread_list,
     auto_assemble = cmd_auto_assemble,
     read_pointer_chain = cmd_read_pointer_chain,

@@ -3,6 +3,8 @@
 > **For AI Agents**: This document describes all available commands in the Cheat Engine MCP Bridge. Use these commands to perform memory analysis, reverse engineering, and dynamic tracing on target processes.
 >
 > **Architecture Support**: All commands automatically adapt to 32-bit or 64-bit targets. Pointer operations use `readPointer()` for automatic size handling.
+>
+> **CRITICAL — Always Use Module-Relative Addresses**: DLL modules rebase on every process launch (ASLR). **Never hardcode absolute addresses** in notes, scripts, or memory. Always record addresses as `module+offset` (e.g., `Supreme_Game.dll+0x13FE40`). To resolve at runtime, use `get_symbol_address("Supreme_Game.dll+0x13FE40")` or in Lua: `getAddress("Supreme_Game.dll") + 0x13FE40`. The main executable (.exe) base is typically fixed at `0x00400000` for 32-bit games but should still be referenced relatively for consistency.
 
 ---
 
