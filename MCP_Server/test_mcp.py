@@ -14,7 +14,6 @@ This test suite is designed to give 100% confidence in MCP bridge reliability.
 """
 
 import win32file
-import win32pipe
 import struct
 import json
 import time
@@ -29,10 +28,31 @@ class TestResult:
     SKIPPED = "SKIPPED"
 
 class MCPTestClient:
+    """Connects to CE's openLuaServer and calls executeCommand via Command 3."""
+
     def __init__(self):
         self.handle = None
         self.request_id = 0
-        
+
+    def _read_exact(self, n):
+        data = b""
+        while len(data) < n:
+            _, chunk = win32file.ReadFile(self.handle, n - len(data))
+            data += bytes(chunk)
+        return data
+
+    def _read_typed_value(self):
+        vtype = self._read_exact(1)[0]
+        if vtype == 0:    return None           # nil
+        elif vtype == 1:  return self._read_exact(1)[0] != 0  # boolean
+        elif vtype == 2:  return struct.unpack("<i", self._read_exact(4))[0]  # int32
+        elif vtype == 3:  return struct.unpack("<q", self._read_exact(8))[0]  # int64
+        elif vtype == 4:  return struct.unpack("<d", self._read_exact(8))[0]  # double
+        elif vtype == 5:  # string
+            slen = struct.unpack("<H", self._read_exact(2))[0]
+            return self._read_exact(slen).decode('utf-8')
+        return None
+
     def connect(self) -> bool:
         try:
             self.handle = win32file.CreateFile(
@@ -42,16 +62,16 @@ class MCPTestClient:
                 win32file.OPEN_EXISTING,
                 0, None
             )
-            print(f"✓ Connected to {PIPE_NAME}")
+            print(f"Connected to {PIPE_NAME} (openLuaServer)")
             return True
         except Exception as e:
-            print(f"✗ Connection failed: {e}")
+            print(f"Connection failed: {e}")
             return False
-    
+
     def send_command(self, method: str, params: Optional[dict] = None) -> dict:
         if params is None:
             params = {}
-        
+
         self.request_id += 1
         request = {
             "jsonrpc": "2.0",
@@ -59,17 +79,29 @@ class MCPTestClient:
             "params": params,
             "id": self.request_id
         }
-        
-        data = json.dumps(request).encode('utf-8')
-        header = struct.pack('<I', len(data))
-        win32file.WriteFile(self.handle, header + data)
-        
-        _, resp_header = win32file.ReadFile(self.handle, 4)
-        resp_len = struct.unpack('<I', resp_header)[0]
-        _, resp_data = win32file.ReadFile(self.handle, resp_len)
-        
-        return json.loads(resp_data.decode('utf-8'))
-    
+
+        # Command 3: ExecuteLuaFunction - call executeCommand(jsonString)
+        func_name = b"executeCommand"
+        param_bytes = json.dumps(request).encode('utf-8')
+
+        payload = struct.pack("<bb", 3, 0)                                # cmd=3, async=0
+        payload += struct.pack("<i", 0)                                   # funcref=0 (use name)
+        payload += struct.pack("<H", len(func_name)) + func_name          # function name
+        payload += struct.pack("<b", 1)                                   # 1 parameter
+        payload += struct.pack("<b", 5)                                   # param type = string
+        payload += struct.pack("<H", len(param_bytes)) + param_bytes      # param value
+        payload += struct.pack("<b", 1)                                   # expect 1 return
+
+        win32file.WriteFile(self.handle, payload)
+
+        # Read response
+        actual_count = self._read_exact(1)[0]
+        if actual_count >= 1:
+            result_str = self._read_typed_value()
+            if result_str and isinstance(result_str, str):
+                return json.loads(result_str)
+        return {"error": "No response from CE"}
+
     def close(self):
         if self.handle:
             win32file.CloseHandle(self.handle)

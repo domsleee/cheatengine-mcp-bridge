@@ -1,119 +1,13 @@
 import sys
 import os
-
-# ============================================================================
-# CRITICAL: WINDOWS LINE ENDING FIX FOR MCP (MONKEY-PATCH)
-# The MCP SDK's stdio_server uses TextIOWrapper without newline='\n', causing
-# Windows to output CRLF (\r\n) instead of LF (\n). This causes the error:
-# "invalid trailing data at the end of stream"
-# We MUST patch the MCP SDK BEFORE importing FastMCP.
-# ============================================================================
-
-if sys.platform == "win32":
-    import msvcrt
-    from io import TextIOWrapper
-    from contextlib import asynccontextmanager
-    
-    # Set binary mode on underlying file handles
-    msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
-    msvcrt.setmode(sys.stdout.fileno(), os.O_BINARY)
-    
-    # Monkey-patch the MCP SDK's stdio_server to use newline='\n'
-    import mcp.server.stdio as mcp_stdio
-    import anyio
-    import anyio.lowlevel
-    from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
-    import mcp.types as types
-    from mcp.shared.message import SessionMessage
-    
-    @asynccontextmanager
-    async def _patched_stdio_server(
-        stdin: "anyio.AsyncFile[str] | None" = None,
-        stdout: "anyio.AsyncFile[str] | None" = None,
-    ):
-        """Patched stdio_server with proper Windows newline handling."""
-        if not stdin:
-            # Use newline='\n' to prevent CRLF translation on Windows
-            stdin = anyio.wrap_file(TextIOWrapper(sys.stdin.buffer, encoding="utf-8", newline='\n'))
-        if not stdout:
-            # Use newline='\n' to prevent CRLF translation on Windows
-            stdout = anyio.wrap_file(TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline='\n'))
-
-        read_stream_writer, read_stream = anyio.create_memory_object_stream(0)
-        write_stream, write_stream_reader = anyio.create_memory_object_stream(0)
-
-        async def stdin_reader():
-            try:
-                async with read_stream_writer:
-                    async for line in stdin:
-                        try:
-                            message = types.JSONRPCMessage.model_validate_json(line)
-                        except Exception as exc:
-                            await read_stream_writer.send(exc)
-                            continue
-                        session_message = SessionMessage(message)
-                        await read_stream_writer.send(session_message)
-            except anyio.ClosedResourceError:
-                await anyio.lowlevel.checkpoint()
-
-        async def stdout_writer():
-            try:
-                async with write_stream_reader:
-                    async for session_message in write_stream_reader:
-                        json = session_message.message.model_dump_json(by_alias=True, exclude_none=True)
-                        await stdout.write(json + "\n")
-                        await stdout.flush()
-            except anyio.ClosedResourceError:
-                await anyio.lowlevel.checkpoint()
-
-        async with anyio.create_task_group() as tg:
-            tg.start_soon(stdin_reader)
-            tg.start_soon(stdout_writer)
-            yield read_stream, write_stream
-    
-    # Apply the monkey-patch
-    mcp_stdio.stdio_server = _patched_stdio_server
-
-# ============================================================================
-# STDOUT PROTECTION FOR MCP
-# MCP uses stdout for JSON-RPC. ANY stray output corrupts it.
-# ============================================================================
-
-# Save original stdout for MCP to use
-_mcp_stdout = sys.stdout
-
-# Redirect stdout to stderr so any accidental prints go to logs, not MCP stream
-sys.stdout = sys.stderr
-
-# Now safe to import libraries that might print during import
 import json
 import struct
 import time
 import traceback
 
-try:
-    import win32file
-    import win32pipe
-    import win32con
-    import pywintypes
-    from mcp.server.fastmcp import FastMCP
-    
-    # CRITICAL: Also patch the reference inside the fastmcp module
-    # FastMCP already imported stdio_server before our patch, so we need to update its reference too
-    if sys.platform == "win32":
-        import mcp.server.fastmcp.server as fastmcp_server
-        fastmcp_server.stdio_server = _patched_stdio_server
-        
-except ImportError as e:
-    print(f"[MCP CE] Import Error: {e}", file=sys.stderr, flush=True)
-    sys.exit(1)
-
-# Restore stdout for MCP usage after imports are complete
-sys.stdout = _mcp_stdout
-
-# Debug helper - always goes to stderr, never corrupts MCP
-def debug_log(msg):
-    print(f"[MCP CE] {msg}", file=sys.stderr, flush=True)
+import win32file
+import pywintypes
+from mcp.server.fastmcp import FastMCP
 
 # Helper to format results as proper JSON strings for MCP tools
 def format_result(result):
@@ -129,44 +23,94 @@ def format_result(result):
 # CONFIGURATION
 # ============================================================================
 
-# V11 Bridge uses 'CE_MCP_Bridge_v99'
 PIPE_NAME = r"\\.\pipe\CE_MCP_Bridge_v99"
 MCP_SERVER_NAME = "cheatengine"
 
 # ============================================================================
-# PIPE CLIENT
+# CE BRIDGE CLIENT (uses CE's built-in openLuaServer)
 # ============================================================================
 
 class CEBridgeClient:
+    """Connects to CE's openLuaServer pipe and calls executeCommand via Command 3."""
+
     def __init__(self):
         self.handle = None
 
+    def _read_exact(self, n):
+        """Read exactly n bytes from pipe."""
+        data = b""
+        while len(data) < n:
+            _, chunk = win32file.ReadFile(self.handle, n - len(data))
+            data += bytes(chunk)
+        return data
+
+    def _read_typed_value(self):
+        """Read a typed return value from Command 3 response."""
+        vtype = self._read_exact(1)[0]
+        if vtype == 0:    # nil
+            return None
+        elif vtype == 1:  # boolean
+            return self._read_exact(1)[0] != 0
+        elif vtype == 2:  # int32
+            return struct.unpack("<i", self._read_exact(4))[0]
+        elif vtype == 3:  # int64
+            return struct.unpack("<q", self._read_exact(8))[0]
+        elif vtype == 4:  # double
+            return struct.unpack("<d", self._read_exact(8))[0]
+        elif vtype == 5:  # string
+            slen = struct.unpack("<H", self._read_exact(2))[0]
+            return self._read_exact(slen).decode('utf-8')
+        return None
+
     def connect(self):
-        """Attempts to connect to the CE Named Pipe."""
+        """Connect to CE's openLuaServer pipe."""
+        self.close()
         try:
             self.handle = win32file.CreateFile(
                 PIPE_NAME,
                 win32file.GENERIC_READ | win32file.GENERIC_WRITE,
-                0,
-                None,
+                0, None,
                 win32file.OPEN_EXISTING,
-                0,
-                None
+                0, None
             )
             return True
-        except pywintypes.error as e:
-            # sys.stderr.write(f"[CEBridge] Connect Error: {e}\n")
+        except pywintypes.error:
+            self.handle = None
             return False
 
+    def call_function(self, func_name, str_param):
+        """Call a CE Lua function via Command 3 with one string param, expect one string return."""
+        # Command 3: ExecuteLuaFunction
+        name_bytes = func_name.encode('utf-8')
+        param_bytes = str_param.encode('utf-8')
+
+        payload = struct.pack("<bb", 3, 0)                          # cmd=3, async=0
+        payload += struct.pack("<i", 0)                             # funcref=0 (use name)
+        payload += struct.pack("<H", len(name_bytes)) + name_bytes  # function name
+        payload += struct.pack("<b", 1)                             # 1 parameter
+        payload += struct.pack("<b", 5)                             # param type = string
+        payload += struct.pack("<H", len(param_bytes)) + param_bytes # param value
+        payload += struct.pack("<b", 1)                             # expect 1 return
+
+        win32file.WriteFile(self.handle, payload)
+
+        # Read response
+        actual_count = self._read_exact(1)[0]
+        if actual_count >= 1:
+            return self._read_typed_value()
+        return None
+
     def send_command(self, method, params=None):
-        """Send command to CE Bridge with auto-reconnection on failure."""
+        """Send JSON-RPC command to CE via openLuaServer's executeCommand."""
         max_retries = 2
         last_error = None
-        
+
         for attempt in range(max_retries):
             if not self.handle:
                 if not self.connect():
-                    raise ConnectionError("Cheat Engine Bridge (v11/v99) is not running (Pipe not found).")
+                    raise ConnectionError(
+                        "Cheat Engine not connected. Run openLuaServer('CE_MCP_Bridge_v99') in CE."
+                    )
 
             request = {
                 "jsonrpc": "2.0",
@@ -174,49 +118,34 @@ class CEBridgeClient:
                 "params": params or {},
                 "id": int(time.time() * 1000)
             }
-            
-            try:
-                req_json = json.dumps(request).encode('utf-8')
-                header = struct.pack('<I', len(req_json))
-                
-                win32file.WriteFile(self.handle, header)
-                win32file.WriteFile(self.handle, req_json)
-                
-                resp_header_buffer = win32file.ReadFile(self.handle, 4)[1]
-                if len(resp_header_buffer) < 4:
-                    self.close()
-                    last_error = ConnectionError("Incomplete response header from CE.")
-                    continue  # Retry
-                    
-                resp_len = struct.unpack('<I', resp_header_buffer)[0]
-                
-                if resp_len > 16 * 1024 * 1024: 
-                    self.close()
-                    raise ConnectionError(f"Response too large: {resp_len} bytes")
 
-                resp_body_buffer = win32file.ReadFile(self.handle, resp_len)[1]
-                
-                try:
-                    response = json.loads(resp_body_buffer.decode('utf-8'))
-                except json.JSONDecodeError:
+            try:
+                result_str = self.call_function("executeCommand", json.dumps(request))
+
+                if result_str is None:
                     self.close()
-                    last_error = ConnectionError("Invalid JSON received from CE")
-                    continue  # Retry
-                
+                    last_error = ConnectionError("CE returned nil")
+                    continue
+
+                response = json.loads(result_str)
+
                 if 'error' in response:
                     return {"success": False, "error": str(response['error'])}
                 if 'result' in response:
                     return response['result']
-                    
                 return response
 
             except pywintypes.error as e:
                 self.close()
-                last_error = ConnectionError(f"Pipe Communication failed: {e}")
+                last_error = ConnectionError(f"Pipe communication failed: {e}")
                 if attempt < max_retries - 1:
-                    continue  # Retry
-        
-        # All retries failed
+                    continue
+            except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                self.close()
+                last_error = ConnectionError(f"Invalid response from CE: {e}")
+                if attempt < max_retries - 1:
+                    continue
+
         if last_error:
             raise last_error
         raise ConnectionError("Unknown communication error")
@@ -263,8 +192,8 @@ def get_symbol_address(symbol: str) -> str:
 def get_address_info(address: str, include_modules: bool = True, include_symbols: bool = True, include_sections: bool = False) -> str:
     """Get symbolic name and module info for an address (Reverse of get_symbol_address)."""
     return format_result(ce_client.send_command("get_address_info", {
-        "address": address, 
-        "include_modules": include_modules, 
+        "address": address,
+        "include_modules": include_modules,
         "include_symbols": include_symbols,
         "include_sections": include_sections
     }))
@@ -294,7 +223,6 @@ def read_string(address: str, max_length: int = 256, wide: bool = False) -> str:
 @mcp.tool()
 def read_pointer(address: str, offsets: list[int] = None) -> str:
     """Read a pointer chain. Returns the final address and value."""
-    # V11 supports 'read_pointer' command for simple dereference or 'read_pointer_chain' for multiple
     if offsets:
         return format_result(ce_client.send_command("read_pointer_chain", {"base": address, "offsets": offsets}))
     else:
@@ -321,6 +249,7 @@ def scan_all(value: str, type: str = "exact", protection: str = "+W-C") -> str:
 def get_scan_results(max: int = 100) -> str:
     """Get results from the last 'scan_all' operation. Use 'max' to limit output."""
     return format_result(ce_client.send_command("get_scan_results", {"max": max}))
+
 @mcp.tool()
 def next_scan(value: str, scan_type: str = "exact") -> str:
     """Next scan to filter results. Types: exact, increased, decreased, changed, unchanged, bigger, smaller."""
@@ -340,7 +269,6 @@ def write_memory(address: str, bytes: list[int]) -> str:
 def write_string(address: str, value: str, wide: bool = False) -> str:
     """Write a string to memory (ASCII or Wide/UTF-16)."""
     return format_result(ce_client.send_command("write_string", {"address": address, "value": value, "wide": wide}))
-
 
 @mcp.tool()
 def aob_scan(pattern: str, protection: str = "+X", limit: int = 100) -> str:
@@ -410,7 +338,7 @@ def dissect_structure(address: str, size: int = 256) -> str:
 def set_breakpoint(address: str, id: str = None, capture_registers: bool = True, capture_stack: bool = False, stack_depth: int = 16) -> str:
     """Set a hardware execution breakpoint. Non-breaking/Logging only."""
     return format_result(ce_client.send_command("set_breakpoint", {
-        "address": address, 
+        "address": address,
         "id": id,
         "capture_registers": capture_registers,
         "capture_stack": capture_stack,
@@ -421,7 +349,7 @@ def set_breakpoint(address: str, id: str = None, capture_registers: bool = True,
 def set_data_breakpoint(address: str, id: str = None, access_type: str = "w", size: int = 4) -> str:
     """Set a hardware data breakpoint (watchpoint). Types: 'r' (read), 'w' (write), 'rw' (access)."""
     return format_result(ce_client.send_command("set_data_breakpoint", {
-        "address": address, 
+        "address": address,
         "id": id,
         "access_type": access_type,
         "size": size
@@ -468,7 +396,7 @@ def stop_dbvm_watch(address: str) -> str:
 def poll_dbvm_watch(address: str, max_results: int = 1000) -> str:
     """Poll DBVM watch logs WITHOUT stopping. Returns register state at each execution hit."""
     return format_result(ce_client.send_command("poll_dbvm_watch", {
-        "address": address, 
+        "address": address,
         "max_results": max_results
     }))
 
@@ -490,9 +418,4 @@ def ping() -> str:
     return format_result(ce_client.send_command("ping"))
 
 if __name__ == "__main__":
-    try:
-        debug_log("Starting FastMCP server (v11/v99 compatible)...")
-        mcp.run()
-    except Exception as e:
-        debug_log(f"Fatal Crash: {e}")
-        traceback.print_exc(file=sys.stderr)
+    mcp.run()
