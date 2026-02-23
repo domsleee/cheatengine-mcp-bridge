@@ -2168,7 +2168,10 @@ function executeCommand(jsonRequest)
     local startTime = os.clock()
     debug.sethook(function()
         if os.clock() - startTime > commandTimeout then
-            error("Command '" .. tostring(method) .. "' timed out after " .. commandTimeout .. "s")
+            error(
+                "Command '" .. tostring(method) .. "' timed out after " .. commandTimeout ..
+                "s (set params.timeout_ms to override; max 300000 ms)"
+            )
         end
     end, "", 500000)
 

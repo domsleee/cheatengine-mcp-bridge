@@ -750,6 +750,7 @@
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `code` | string | Yes | Lua code to execute |
+| `timeout_ms` | int | No | Command timeout override in milliseconds (clamped to 100..300000) |
 
 **Returns**:
 ```json
@@ -763,6 +764,11 @@
 ```json
 {"code": "return 1 + 1"}
 → {"success": true, "result": "2"}
+```
+
+```json
+{"code": "sleep(12000); return 'done'", "timeout_ms": 20000}
+→ {"success": true, "result": "done"}
 ```
 
 > **Caution**: Use responsibly. Avoid infinite loops or memory-intensive operations.

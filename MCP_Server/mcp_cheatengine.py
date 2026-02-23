@@ -5,6 +5,7 @@ import struct
 import time
 import threading
 import traceback
+from typing import Optional
 
 import win32file
 import win32pipe
@@ -190,7 +191,14 @@ class CEBridgeClient:
                     return response
 
                 except TimeoutError:
-                    return {"success": False, "error": f"Command '{method}' timed out after {timeout}s. The connection was reset and will auto-reconnect on next call."}
+                    return {
+                        "success": False,
+                        "error": (
+                            f"Command '{method}' timed out after {timeout}s. "
+                            "Pass params.timeout_ms (milliseconds, max 300000) to extend command timeouts. "
+                            "The connection was reset and will auto-reconnect on next call."
+                        ),
+                    }
                 except pywintypes.error as e:
                     self.close()
                     last_error = ConnectionError(f"Pipe communication failed: {e}")
@@ -459,8 +467,14 @@ def poll_dbvm_watch(address: str, max_results: int = 1000) -> str:
 # --- SCRIPTING & CONTROL ---
 
 @mcp.tool()
-def evaluate_lua(code: str, timeout_ms: int = None) -> str:
-    """Execute arbitrary Lua code in Cheat Engine. Optional timeout_ms overrides default timeout."""
+def evaluate_lua(code: str, timeout_ms: Optional[int] = None) -> str:
+    """Execute arbitrary Lua code in Cheat Engine.
+
+    Args:
+      code: Lua source to execute.
+      timeout_ms: Optional command timeout in milliseconds (100..300000 range after clamping).
+                  Use this for long-running scripts; default bridge timeout is 10s.
+    """
     params = {"code": code}
     if timeout_ms is not None:
         params["timeout_ms"] = timeout_ms

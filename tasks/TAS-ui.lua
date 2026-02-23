@@ -53,7 +53,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022306
+local TAS_CAVE_VERSION = 0x2602230E
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -125,6 +125,7 @@ local function uninstallCavesBestEffort()
     "tasCaveVersion",
     "replayCapture",
     "replayCave",
+    "tasPlayCoords",
     "tasMsgCap",
     "tasMsgCapCave",
     "tasRecordCave",
@@ -207,6 +208,10 @@ writeInteger(tasState + 0x10, hwnd)
 writeInteger(tasState + 0x14, postMsgAddr)
 writeInteger(tasState + 0x30, 2)   -- inject_mode: 2=full WinMsg (method 22 primary)
 writeInteger(tasState + 0x34, -1)  -- last replay frame gate
+writeInteger(tasState + 0x04, -1)  -- record_start_frame (latched by cave)
+writeInteger(tasState + 0x38, -1)  -- play_start_frame (latched by cave)
+writeInteger(tasState + 0x3C, -1)  -- play_coords_index publish latch
+local tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
 local function getReplayPtr()
   local rc = safeAddr("replayCapture")
@@ -301,6 +306,7 @@ local lblInput     = addLabel("Input: ......")
 local lblActual    = addLabel("Actual:   0.0, 0.0, 0.0")
 local lblExpected  = addLabel("Expected: 0.0, 0.0, 0.0")
 local lblDrift     = addLabel("Drift: 0.0000")
+local lblMaxDrift  = addLabel("Max Drift: 0.0000")
 y = y + 5
 
 -- Buttons
@@ -323,6 +329,13 @@ f.Height = y + 10
 -- ============================================================================
 
 local restartWatchTimer = nil
+local maxDriftValue = 0.0
+
+local function resetMaxDrift()
+  maxDriftValue = 0.0
+  lblMaxDrift.Caption = "Max Drift: 0.0000"
+  lblMaxDrift.Font.Color = 0x000000
+end
 
 local function waitForRestart(callback)
   -- Save current state, send F5, then detect restart via pointer OR frame reset.
@@ -347,10 +360,13 @@ local function waitForRestart(callback)
 
   if restartWatchTimer then restartWatchTimer.Enabled = false; restartWatchTimer.destroy() end
   restartWatchTimer = createTimer(nil)
-  restartWatchTimer.Interval = 20
+  restartWatchTimer.Interval = 10
   local elapsed = 0
+  local sawCandidate = false
+  local candidateFrame = -1
+  local candidateElapsed = 0
   restartWatchTimer.OnTimer = function()
-    elapsed = elapsed + 20
+    elapsed = elapsed + restartWatchTimer.Interval
     if elapsed > 5000 then
       -- Do not deadlock REC/PLAY on detection races.
       local _, _, frameTimeout = getPlayerAndFrame()
@@ -368,30 +384,50 @@ local function waitForRestart(callback)
     local settledEarly = (elapsed >= 900 and earlyFrame and ptrSeen)
     local forcedFallback = (elapsed >= 2200 and (earlyFrame or ptrSeen))
 
-    if (ptrRestart and earlyFrame) or frameReset or settledEarly or forcedFallback then
-      finish(frame)
+    local restartDetected = (ptrRestart and earlyFrame) or frameReset or settledEarly or forcedFallback
+    if restartDetected and not sawCandidate then
+      -- Confirm on the next frame advance to avoid off-by-one races (8 vs 9).
+      sawCandidate = true
+      candidateFrame = frame
+      candidateElapsed = elapsed
+      return
+    end
+
+    if sawCandidate then
+      local frameAdvanced = (frame > candidateFrame)
+      local waitedLongEnough = ((elapsed - candidateElapsed) >= 150)
+      if frameAdvanced or waitedLongEnough then
+        finish(frame)
+      end
     end
   end
 end
 
 btnRec.OnClick = function()
+  resetMaxDrift()
+
   -- Clear input log and coords
   fastZero(tasState + 0x100, 40000)
   fastZero(tasCoords, 40000 * 12)
+  local playCoords = safeAddr("tasPlayCoords")
+  if playCoords and playCoords ~= 0 then
+    fastZero(playCoords, 40000 * 12)
+  end
 
   -- Clear header
   writeInteger(tasState + 0x00, 0)  -- mode off
-  writeInteger(tasState + 0x04, 0)  -- start frame
+  writeInteger(tasState + 0x04, -1) -- record start frame (latched by cave)
   writeInteger(tasState + 0x08, 0)  -- count
   writeInteger(tasState + 0x0C, 0)  -- playback pos
   writeInteger(tasState + 0x18, 0)  -- prev mask
   writeInteger(tasState + 0x30, 2)  -- full WinMsg mode
   writeInteger(tasState + 0x34, -1) -- last replay frame gate
+  writeInteger(tasState + 0x38, -1) -- play_start_frame
+  writeInteger(tasState + 0x3C, -1) -- play_coords_index
   writeInteger(tasState + 0x50, 0)  -- debug
 
   releaseAllKeys()
-  waitForRestart(function(frame)
-    writeInteger(tasState + 0x04, frame)  -- start frame
+  waitForRestart(function(_frame)
     writeInteger(tasState + 0x00, 1)      -- mode = RECORDING
     lblStatus.Caption = "Status: RECORDING"
   end)
@@ -412,10 +448,14 @@ btnPlay.OnClick = function()
     return
   end
 
+  resetMaxDrift()
+
   writeInteger(tasState + 0x0C, 0)  -- playback position = 0
   writeInteger(tasState + 0x18, 0)  -- prev mask = 0
   writeInteger(tasState + 0x30, 2)  -- full WinMsg mode
   writeInteger(tasState + 0x34, -1) -- frame gate reset
+  writeInteger(tasState + 0x38, -1) -- play_start_frame pending restart
+  writeInteger(tasState + 0x3C, -1) -- play_coords_index pending publish
 
   -- Refresh hwnd/PostMessage in case they changed
   local h = findWindow(nil, "Supreme Snowboarding")
@@ -423,9 +463,10 @@ btnPlay.OnClick = function()
   hwnd = h
   writeInteger(tasState + 0x10, hwnd)
   writeInteger(tasState + 0x14, getAddress("user32.PostMessageA"))
+  tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
   releaseAllKeys()
-  waitForRestart(function(frame)
+  waitForRestart(function(_frame)
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
     lblStatus.Caption = "Status: PLAYING"
@@ -501,24 +542,57 @@ tasTimer.OnTimer = function()
     lblActual.Caption = string.format("Actual:   %.1f, %.1f, %.1f", ax, ay, az)
 
     if mode == 2 then
-      local ex = readFloat(tasState + 0x20) or 0
-      local ey = readFloat(tasState + 0x24) or 0
-      local ez = readFloat(tasState + 0x28) or 0
-      lblExpected.Caption = string.format("Expected: %.1f, %.1f, %.1f", ex, ey, ez)
+      -- Compare recorded vs playback coordinates captured by the cave at the same replay tick.
+      local idx = playPos
+      local published = readInteger(tasState + 0x3C) or -1
+      if tasPlayCoords ~= 0 and published == idx and idx >= 0 and idx < recCount then
+        local off = tasCoords + (idx * 12)
+        local ex = readFloat(off) or 0
+        local ey = readFloat(off + 4) or 0
+        local ez = readFloat(off + 8) or 0
+        lblExpected.Caption = string.format("Expected: %.1f, %.1f, %.1f", ex, ey, ez)
 
-      local dx = math.abs(ax - ex)
-      local dy = math.abs(ay - ey)
-      local dz = math.abs(az - ez)
-      local drift = math.sqrt(dx*dx + dy*dy + dz*dz)
-      lblDrift.Caption = string.format("Drift: %.4f", drift)
+        local poff = tasPlayCoords + (idx * 12)
+        local px = readFloat(poff) or 0
+        local py = readFloat(poff + 4) or 0
+        local pz = readFloat(poff + 8) or 0
+        lblActual.Caption = string.format("Actual:   %.1f, %.1f, %.1f", px, py, pz)
 
-      -- Color code drift
-      if drift < 0.01 then
-        lblDrift.Font.Color = 0x00AA00     -- green
-      elseif drift < 1.0 then
-        lblDrift.Font.Color = 0x00AAAA     -- yellow
+        local dx = math.abs(px - ex)
+        local dy = math.abs(py - ey)
+        local dz = math.abs(pz - ez)
+        local drift = math.sqrt(dx*dx + dy*dy + dz*dz)
+        lblDrift.Caption = string.format("Drift: %.4f", drift)
+        if drift > maxDriftValue then
+          maxDriftValue = drift
+          lblMaxDrift.Caption = string.format("Max Drift: %.4f", maxDriftValue)
+          if maxDriftValue < 0.01 then
+            lblMaxDrift.Font.Color = 0x00AA00
+          elseif maxDriftValue < 1.0 then
+            lblMaxDrift.Font.Color = 0x00AAAA
+          else
+            lblMaxDrift.Font.Color = 0x0000FF
+          end
+        end
+
+        -- Color code drift
+        if drift < 0.01 then
+          lblDrift.Font.Color = 0x00AA00     -- green
+        elseif drift < 1.0 then
+          lblDrift.Font.Color = 0x00AAAA     -- yellow
+        else
+          lblDrift.Font.Color = 0x0000FF     -- red
+        end
       else
-        lblDrift.Font.Color = 0x0000FF     -- red
+        lblExpected.Caption = "Expected: ---"
+        if tasPlayCoords == 0 then
+          lblDrift.Caption = "Drift: unavailable (tasPlayCoords missing)"
+        elseif published ~= idx then
+          lblDrift.Caption = "Drift: syncing..."
+        else
+          lblDrift.Caption = "Drift: ---"
+        end
+        lblDrift.Font.Color = 0x000000
       end
     else
       lblExpected.Caption = "Expected: ---"

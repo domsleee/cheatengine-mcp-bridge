@@ -1,0 +1,347 @@
+-- Idle-left probe:
+-- Record: no input until frame 700, hold LEFT until 760, stop at 1000.
+-- Playback and report first input frame vs first drift frame.
+
+if _G.__tasIdleLeftProbe and _G.__tasIdleLeftProbe.timer then
+  pcall(function() _G.__tasIdleLeftProbe.timer.Enabled = false end)
+end
+
+local j = {
+  done = false,
+  ok = false,
+  state = "init",
+  msg = "start",
+  t0 = getTickCount(),
+  target = 1000,
+  idle = 700,
+  release = 760,
+  eps = 1e-6,
+}
+_G.__tasIdleLeftProbe = j
+
+local function endErr(m)
+  j.done = true
+  j.ok = false
+  j.msg = "ERR " .. tostring(m)
+  if j.timer then
+    pcall(function() j.timer.Enabled = false end)
+    pcall(function() j.timer.destroy() end)
+  end
+end
+
+local function endOk(m)
+  j.done = true
+  j.ok = true
+  j.msg = m
+  if j.timer then
+    pcall(function() j.timer.Enabled = false end)
+    pcall(function() j.timer.destroy() end)
+  end
+end
+
+local function fastZero(addr, size)
+  local chunk = {}
+  for i = 1, 256 do chunk[i] = 0 end
+  local pos = 0
+  while pos < size do
+    local n = math.min(256, size - pos)
+    if n == 256 then
+      writeBytes(addr + pos, chunk)
+    else
+      local small = {}
+      for i = 1, n do small[i] = 0 end
+      writeBytes(addr + pos, small)
+    end
+    pos = pos + n
+  end
+end
+
+local function readCoord(base, idx)
+  local o = base + idx * 12
+  return readFloat(o) or 0, readFloat(o + 4) or 0, readFloat(o + 8) or 0
+end
+
+local function dist(ax, ay, az, bx, by, bz)
+  local dx = ax - bx
+  local dy = ay - by
+  local dz = az - bz
+  return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+local function getReplayPtr()
+  local p = readInteger(j.replayCapture)
+  if not p or p == 0 then return 0 end
+  return p
+end
+
+local function getReplayFrame()
+  local rp = getReplayPtr()
+  if rp == 0 then return 0 end
+  return readInteger(rp + 0x14) or 0
+end
+
+local function send(msg, vk, lp)
+  executeCodeEx(0, nil, j.postMsg, j.hwnd, msg, vk, lp)
+end
+
+local function leftDown()
+  send(0x100, 0x25, 0x014B0001)
+end
+
+local function leftUp()
+  send(0x101, 0x25, 0xC14B0001)
+end
+
+local function sendF5()
+  send(0x100, 0x74, 0x003F0001)
+  sleep(50)
+  send(0x101, 0x74, 0xC03F0001)
+end
+
+local function releaseAllKeys()
+  send(0x101, 0x25, 0xC14B0001)
+  send(0x101, 0x27, 0xC14D0001)
+  send(0x101, 0x26, 0xC1480001)
+  send(0x101, 0x28, 0xC1500001)
+  send(0x101, 0xA2, 0xC01D0001)
+  send(0x101, 0x11, 0xC01D0001)
+  send(0x101, 0x10, 0xC02A0001)
+  send(0x101, 0xA0, 0xC02A0001)
+end
+
+local function beginRestart(nextState)
+  j.oldReplayPtr = getReplayPtr()
+  j.oldFrame = getReplayFrame()
+  j.sawCandidate = false
+  j.candidateFrame = 0
+  j.candidateTime = 0
+  j.restartTick = getTickCount()
+  j.state = nextState
+end
+
+local function tickRestart(nextFn)
+  local now = getTickCount()
+  local elapsed = now - j.restartTick
+  local rp = getReplayPtr()
+  local frame = getReplayFrame()
+
+  local ptrRestart = (rp ~= 0 and (j.oldReplayPtr == 0 or rp ~= j.oldReplayPtr))
+  local frameReset = (j.oldFrame > 0 and frame + 40 < j.oldFrame)
+  local early = (frame >= 0 and frame < 120)
+  local ptrSeen = (rp ~= 0)
+  local settled = (elapsed >= 900 and early and ptrSeen)
+  local forced = (elapsed >= 2200 and (early or ptrSeen))
+  local hit = (ptrRestart and early) or frameReset or settled or forced
+
+  if hit and not j.sawCandidate then
+    j.sawCandidate = true
+    j.candidateFrame = frame
+    j.candidateTime = now
+    return
+  end
+
+  if j.sawCandidate then
+    if frame > j.candidateFrame or (now - j.candidateTime) >= 150 then
+      nextFn(frame)
+      return
+    end
+  end
+
+  if elapsed > 8000 then
+    endErr("restart timeout state=" .. tostring(j.state) .. " frame=" .. tostring(frame))
+  end
+end
+
+local function sampleUi()
+  local now = getTickCount()
+  if now - (j.lastUiSample or 0) < 50 then return end
+  j.lastUiSample = now
+
+  local count = readInteger(j.tasState + 0x08) or 0
+  local idx = readInteger(j.tasState + 0x0C) or 0
+  local pub = readInteger(j.tasState + 0x3C) or -1
+  if pub == idx and idx >= 0 and idx < count then
+    local rx, ry, rz = readCoord(j.tasCoords, idx)
+    local px, py, pz = readCoord(j.tasPlayCoords, idx)
+    local dd = dist(px, py, pz, rx, ry, rz)
+    if dd > (j.maxUi or 0) then j.maxUi = dd end
+    if (j.firstUi or -1) < 0 and dd > j.eps then j.firstUi = idx end
+  end
+end
+
+j.timer = createTimer(nil)
+j.timer.Interval = 10
+j.timer.OnTimer = function()
+  local ok, err = pcall(function()
+    if j.done then return end
+
+    if j.state == "init" then
+      j.tasState = getAddressSafe("tasState") or 0
+      j.tasCoords = getAddressSafe("tasCoords") or 0
+      j.tasPlayCoords = getAddressSafe("tasPlayCoords") or 0
+      j.replayCapture = getAddressSafe("replayCapture") or 0
+      if j.tasState == 0 or j.tasCoords == 0 or j.tasPlayCoords == 0 or j.replayCapture == 0 then
+        endErr("missing symbols")
+        return
+      end
+
+      j.postMsg = readInteger(j.tasState + 0x14) or getAddress("user32.PostMessageA")
+      j.hwnd = readInteger(j.tasState + 0x10) or findWindow(nil, "Supreme Snowboarding") or findWindow("Supreme", nil)
+      if not j.hwnd or j.hwnd == 0 then
+        endErr("missing hwnd")
+        return
+      end
+
+      writeInteger(j.tasState + 0x10, j.hwnd)
+      writeInteger(j.tasState + 0x14, j.postMsg)
+
+      fastZero(j.tasState + 0x100, 40000)
+      fastZero(j.tasCoords, 40000 * 12)
+      fastZero(j.tasPlayCoords, 40000 * 12)
+      writeInteger(j.tasState + 0x00, 0)
+      writeInteger(j.tasState + 0x04, -1)
+      writeInteger(j.tasState + 0x08, 0)
+      writeInteger(j.tasState + 0x0C, 0)
+      writeInteger(j.tasState + 0x18, 0)
+      writeInteger(j.tasState + 0x30, 2)
+      writeInteger(j.tasState + 0x34, -1)
+      writeInteger(j.tasState + 0x38, -1)
+      writeInteger(j.tasState + 0x3C, -1)
+      writeInteger(j.tasState + 0x50, 0)
+
+      releaseAllKeys()
+      sendF5()
+      beginRestart("wait_rec")
+      j.msg = "wait rec restart"
+      return
+    end
+
+    if j.state == "wait_rec" then
+      tickRestart(function(_frame)
+        j.downSent = false
+        j.upSent = false
+        writeInteger(j.tasState + 0x00, 1)
+        j.recordingTick = getTickCount()
+        j.state = "recording"
+        j.msg = "recording"
+      end)
+      return
+    end
+
+    if j.state == "recording" then
+      local count = readInteger(j.tasState + 0x08) or 0
+      if (not j.downSent) and count >= j.idle then
+        leftDown()
+        j.downSent = true
+        j.downFrame = count
+      end
+      if j.downSent and (not j.upSent) and count >= j.release then
+        leftUp()
+        j.upSent = true
+        j.upFrame = count
+      end
+
+      if count >= j.target then
+        leftUp()
+        releaseAllKeys()
+        writeInteger(j.tasState + 0x00, 0)
+        writeInteger(j.tasState + 0x18, 0)
+        writeInteger(j.tasState + 0x34, -1)
+        j.recordedCount = readInteger(j.tasState + 0x08) or 0
+
+        writeInteger(j.tasState + 0x0C, 0)
+        writeInteger(j.tasState + 0x18, 0)
+        writeInteger(j.tasState + 0x30, 2)
+        writeInteger(j.tasState + 0x34, -1)
+        writeInteger(j.tasState + 0x38, -1)
+        writeInteger(j.tasState + 0x3C, -1)
+        releaseAllKeys()
+        sendF5()
+        beginRestart("wait_play")
+        j.msg = "wait play restart"
+        return
+      end
+
+      if getTickCount() - j.recordingTick > 30000 then
+        endErr("record timeout count=" .. tostring(count))
+      end
+      return
+    end
+
+    if j.state == "wait_play" then
+      tickRestart(function(_frame)
+        writeInteger(j.tasState + 0x34, -1)
+        writeInteger(j.tasState + 0x00, 2)
+        j.playTick = getTickCount()
+        j.lastUiSample = 0
+        j.firstUi = -1
+        j.maxUi = 0
+        j.state = "playing"
+        j.msg = "playing"
+      end)
+      return
+    end
+
+    if j.state == "playing" then
+      sampleUi()
+      local mode = readInteger(j.tasState + 0x00) or 0
+      if mode == 0 then
+        j.state = "analyze"
+        j.msg = "analyze"
+        return
+      end
+      if getTickCount() - j.playTick > 30000 then
+        endErr("play timeout")
+      end
+      return
+    end
+
+    if j.state == "analyze" then
+      local count = readInteger(j.tasState + 0x08) or j.recordedCount or 0
+      local firstInput = -1
+      local firstTruth = -1
+      local maxTruth = 0
+      local preMaxTruth = 0
+
+      for i = 0, count - 1 do
+        local b = readBytes(j.tasState + 0x100 + i, 1) or 0
+        if firstInput < 0 and (b & 1) ~= 0 then firstInput = i end
+
+        local rx, ry, rz = readCoord(j.tasCoords, i)
+        local px, py, pz = readCoord(j.tasPlayCoords, i)
+        local dd = dist(px, py, pz, rx, ry, rz)
+        if dd > maxTruth then maxTruth = dd end
+        if firstTruth < 0 and dd > j.eps then firstTruth = i end
+      end
+
+      if firstInput > 0 then
+        for i = 0, firstInput - 1 do
+          local rx, ry, rz = readCoord(j.tasCoords, i)
+          local px, py, pz = readCoord(j.tasPlayCoords, i)
+          local dd = dist(px, py, pz, rx, ry, rz)
+          if dd > preMaxTruth then preMaxTruth = dd end
+        end
+      end
+
+      endOk(string.format(
+        "OK recCount=%d downSentAt=%d upSentAt=%d firstInput=%d firstTruth=%d preMaxTruth=%.9f maxTruth=%.9f firstUi=%d maxUi=%.9f",
+        count,
+        j.downFrame or -1,
+        j.upFrame or -1,
+        firstInput,
+        firstTruth,
+        preMaxTruth,
+        maxTruth,
+        j.firstUi or -1,
+        j.maxUi or 0
+      ))
+      return
+    end
+  end)
+
+  if not ok then
+    endErr(err)
+  end
+end
+
+return "STARTED idle-left probe"

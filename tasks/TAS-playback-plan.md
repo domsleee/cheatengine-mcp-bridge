@@ -386,15 +386,13 @@ The working path is tester method `22` (`raw_wm_full_frame_window_left`), which 
 
 ### Latest Measured Findings (2026-02-23)
 
-- Root-cause candidate for recent TAS `PLAY` drift:
-  - Playback consumed TAS log by incrementing `playback_pos` from the moment `PLAY` mode armed.
-  - `PLAY` also overwrote `tasState+0x04` (`start_frame`) on each restart.
-  - Restart-detection timing jitter can therefore shift the entire playback timeline run-to-run.
-- Implemented alignment fix in cave/UI:
-  - Playback index now maps from replay time directly:
-    - `index = replay_frame - record_start_frame`.
-  - TAS UI no longer rewrites `start_frame` when entering `PLAY`.
-  - Cave version bumped to `0x26022306` so reinstall is forced.
+- Playback indexing update:
+  - Playback no longer advances by `playback_pos++` timing; it derives index from replay frame each tick.
+  - Active formula:
+    - `index = replay_frame - recorded_start_frame`.
+  - UI drift display computes expected coords from `tasCoords[index]` directly (frame-aligned), instead of relying on latched expected fields.
+  - Restart detector now confirms one frame advance before finalizing to reduce `8/9` off-by-one races.
+  - Cave version bumped to `0x2602230A` so reinstall is forced.
 
 - Runtime module bases remained stable in current session:
   - `Supreme_Game.dll = 0x00CC0000`
@@ -520,3 +518,39 @@ All offsets are relative to module base. Resolve at runtime:
 | game_code→VK | Win32+0x17C0 | ECX=game_code | Reverse translation |
 | Handle_OS_Messages | Kernel+0x4EF0 | thiscall | Window message pump |
 | PostMessageA | user32.dll | stdcall, 4 params | Safe Win32 message posting |
+
+## 2026-02-23 No-Input 10s E2E (Deterministic Proof)
+
+A timer-driven CE harness was run for:
+- Record `1000` frames with no inputs
+- Playback the same recording
+- Compare recorded coords (`tasCoords`) against playback-time coords captured in cave (`tasPlayCoords`) at identical playback indices
+
+Result:
+- `count=1001`
+- Offset sweep `-3..+3`:
+  - `+0:max=0.000000000:first=-1` (exact match)
+  - `-1/+1:max=0.156799331`, `-2/+2:max=0.313217220`, `-3/+3:max=0.469333691`
+- `first=none` at offset `0`
+
+Conclusion:
+- Playback/simulation path is deterministic for no-input at replay-tick granularity.
+- The observed UI drift flicker was not physics rounding. It was a sampling-phase mismatch (UI timer reading live player coords asynchronously vs replay tick).
+- UI drift display should be based on cave-captured playback coords (`tasPlayCoords`) at `playPos` to avoid false pre-input drift.
+
+### UI Sampling Probe (No Input, 50ms UI-style sampling)
+
+A direct probe measured three drift calculations during playback:
+- `new` (current): `dist(tasPlayCoords[playPos], tasCoords[playPos])`
+- `oldPos` (legacy-like): `dist(livePlayer, tasCoords[playPos])`
+- `oldRace` (legacy-like): `dist(livePlayer, tasCoords[raceFrame-recStart])`
+
+Observed:
+- `samples=159`
+- `max(new)=0.000000000`, `first(new)=-1`
+- `max(oldPos)=0.155406068`, `first(oldPos)=294`
+- `max(oldRace)=0.000000000` in this aligned run
+
+Interpretation:
+- Replay-tick-aligned cave data is exactly deterministic (`new==0`).
+- Non-zero no-input drift came from mixed-phase comparisons against live sampled player state (`oldPos`) and/or start-frame alignment races in earlier UI logic.

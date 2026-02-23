@@ -27,7 +27,7 @@
 //
 // tasState layout used here:
 //   +0x00 DWORD mode              (0=off, 1=record, 2=playback)
-//   +0x04 DWORD start_frame
+//   +0x04 DWORD record_start_frame (set to FFFFFFFF before REC; latched by cave)
 //   +0x08 DWORD recorded_count
 //   +0x0C DWORD playback_pos
 //   +0x10 DWORD hwnd              (used by PostMessage mode + UI hotkeys)
@@ -40,6 +40,8 @@
 //   +0x2C DWORD current_replay_ptr
 //   +0x30 DWORD inject_mode       (0=direct, 1=PostMessage, 2=full WinMsg)
 //   +0x34 DWORD last_replay_frame (set to FFFFFFFF when PLAY starts)
+//   +0x38 DWORD play_start_frame   (set to FFFFFFFF before PLAY; latched by cave)
+//   +0x3C DWORD play_coords_index (last published tasPlayCoords index; FFFFFFFF=none)
 //   +0x50 DWORD debug_mask
 //   +0x100 input log (1 byte/frame)
 //
@@ -55,11 +57,14 @@
 //   frame * 12 bytes: float X(player+0xF8), Y(+0xFC), Z(+0x100)
 // ============================================================================
 
-define(TAS_CAVE_VERSION, 637674246)  // 0x26022306
+define(TAS_CAVE_VERSION, $2602230E)
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
   dd TAS_CAVE_VERSION
+
+alloc(tasPlayCoords, 524288)
+registersymbol(tasPlayCoords)
 
 
 // ============================================================================
@@ -209,16 +214,20 @@ tasRecordCave:
   jmp tr_rec_mode
 
 tr_play_mode:
-  // Process each replay frame once.
-  cmp ebx, [tasState+34]
-  je tr_done
+  // Keep replay frame visible for UI/debug. Do not frame-gate mode-2 playback here:
+  // duplicate replay-frame ticks can still advance simulation state and must publish coords.
   mov [tasState+34], ebx
 
-  // Map current replay frame to recorded TAS index using the recorded start frame.
+  // Latch playback-start frame on first processed playback tick.
+  cmp dword ptr [tasState+38], FFFFFFFF
+  jne @f
+  mov [tasState+38], ebx
+@@:
+
+  // Map current replay frame to TAS index using latched playback-start frame.
   mov eax, ebx
-  sub eax, [tasState+04]            // index = replay_frame - record_start_frame
-  js tr_done                        // replay not yet at record start
-  mov [tasState+0C], eax            // expose playback index for UI
+  sub eax, [tasState+38]            // index = replay_frame - play_start_frame
+  js tr_done                        // replay not yet at recorded start
 
   // End check.
   cmp eax, [tasState+08]            // recorded_count
@@ -237,6 +246,19 @@ tr_play_mode:
   mov [tasState+24], ecx
   mov ecx, [edx+08]
   mov [tasState+28], ecx
+
+  // Capture playback-time actual coords at the same hook point for deterministic E2E diffing.
+  lea edx, [eax+eax*2]
+  shl edx, 2
+  add edx, tasPlayCoords
+  mov ecx, [ebp+F8]
+  mov [edx], ecx
+  mov ecx, [ebp+FC]
+  mov [edx+04], ecx
+  mov ecx, [ebp+100]
+  mov [edx+08], ecx
+  mov [tasState+3C], eax            // publish coordinate index after full write
+  mov [tasState+0C], eax            // expose playback index for UI
 
   // changed bits = prev ^ current.
   mov edi, [tasState+18]
@@ -640,6 +662,8 @@ tr_play_done_finalize:
   mov dword ptr [tasState+18], 0
   mov dword ptr [tasState], 0
   mov dword ptr [tasState+34], FFFFFFFF
+  mov dword ptr [tasState+38], FFFFFFFF
+  mov dword ptr [tasState+3C], FFFFFFFF
   jmp tr_done
 
 tr_rec_mode:
@@ -692,7 +716,13 @@ tr_rec_mode:
 
   mov [tasState+50], edx
 
-  // offset = replay_frame - start_frame
+  // Latch record-start frame on first processed recording tick.
+  cmp dword ptr [tasState+04], FFFFFFFF
+  jne @f
+  mov [tasState+04], ebx
+@@:
+
+  // offset = replay_frame - record_start_frame
   mov eax, ebx
   sub eax, [tasState+04]
   cmp eax, 9C40                 // max 40000 frames
