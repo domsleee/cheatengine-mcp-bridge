@@ -366,6 +366,26 @@ Prevention:
 4. Gameplay context valid (`inputObj`, replay ptr, frame advancing).
 5. No active method running.
 
+### 15.1.1 Exact preflight gates (hard pass/fail)
+Fail immediately if any condition fails:
+1. `process_name == Supreme_v1.035.exe`
+2. `Supreme_Game.dll`, `HMG_Kernel.dll`, `HMG_Cetsup_Win32.dll` base != 0
+3. If expecting clean state (before UI load):
+   1. `SG+9E8F0 == 0x81`
+   2. `SG+13FE40 == 0x55`
+   3. `Kernel+4EF4 == 0xE8`
+   4. `Win32+1830 == 0x56`
+4. If expecting hooked state (after UI load):
+   1. all four bytes above are `0xE9`
+   2. `tasCaveVersion == 0x26022326`
+5. Gameplay context gate (before running 22/22P):
+   1. `inputObj != 0`
+   2. replay pointer != 0
+   3. replay frame changes over 200 ms sample window
+6. Runtime gate:
+   1. `running == false`
+   2. `forceResetRuntime()` returns/does not error
+
 ### 15.2 Safe load sequence
 1. Load `tasks/TAS-ui.lua`.
 2. Verify cave version and hook bytes.
@@ -373,11 +393,40 @@ Prevention:
 4. Verify `inputLabApi` + target function exists.
 5. Run one diagnostic.
 
+### 15.2.1 Exact safe sequence with stop points
+1. Run read-only status check.
+2. Load `tasks/TAS-ui.lua`.
+3. Re-check 4 hook bytes + cave version.
+4. Stop and ask user `stable?` before next step.
+5. Load `tasks/input-tester.lua`.
+6. Verify:
+   1. `type(inputLabApi)=='table'`
+   2. `type(inputLabApi.run22PRecordPlayMulti)=='function'`
+7. Stop and ask user `stable?` before running any method.
+8. Run one method only: `run22PRecordPlayMulti(400,500,0.0001,...)`.
+9. Do not run sweeps in same session until single-run is stable.
+
 ### 15.3 Failure triage order
 1. If crash: stop writes, relaunch, preflight only.
 2. If `recorded_count=0`: verify replay hook and restart behavior first.
 3. If `playMis=0` + drift: prioritize event-timing model fix.
 4. If hook conflict: restore original bytes, clean symbols, reapply once.
+
+### 15.3.1 Exact signatures and required action
+1. Signature: `recorded_count=0`
+   1. Check `SG+9E8F0` first byte.
+   2. If not `0xE9`, replay hook is missing: reload UI path only.
+   3. If `0xE9` but replay ptr is 0: gameplay context invalid, do not patch code.
+2. Signature: `record restart failed` or `restart timeout`
+   1. Do not change recorder logic first.
+   2. Validate restart path with baseline method once.
+   3. If baseline restart fails too, treat as harness issue.
+3. Signature: `playMis=0` and nonzero drift
+   1. Do not adjust mask shifts as primary fix.
+   2. Move to event-recorder/event-playback plan.
+4. Signature: load crashes after script update
+   1. Assume cave/install hazard.
+   2. Validate `TAS-caves.asm` compiles and versions match before rerun.
 
 ### 15.4 Commit discipline
 1. One concern per commit.
@@ -386,3 +435,28 @@ Prevention:
    2. recorder-event
    3. playback-event
 3. Never bundle speculative cave changes with unrelated Lua changes.
+
+### 15.5 Explicit do-not-do list (crash prevention)
+1. Do not run `TAS-ui.lua` and `input-tester.lua` loads back-to-back after a crash without an intermediate hook/version check.
+2. Do not run parallel CE method calls (`run22`, `run22P`, sweeps) in one step.
+3. Do not interpret drift metrics when replay pointer is null.
+4. Do not leave partial cave edits (undefined labels / incomplete branches) and then load UI.
+5. Do not bump cave version in one file only.
+6. Do not "fix" drift by blind global shift tuning before validating event timing parity.
+7. Do not proceed after first abnormal signal; stop, classify, and only then continue.
+
+### 15.6 Exact minimal command flow for next model
+1. Preflight read-only checks.
+2. Load `tasks/TAS-ui.lua`.
+3. Verify hooks/version.
+4. Load `tasks/input-tester.lua`.
+5. Verify API symbols.
+6. Run exactly:
+   1. `inputLabApi.forceResetRuntime()`
+   2. `inputLabApi.run22PRecordPlayMulti(400,500,0.0001, noteFn)`
+7. Capture:
+   1. `summary`
+   2. `firstDrift`, `maxDrift`
+   3. `recMis`, `playMis`
+   4. transitions
+8. If `playMis=0` with drift, branch immediately to event-mode implementation tasks (Phase B onward).
