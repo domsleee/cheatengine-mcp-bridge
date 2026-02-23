@@ -55,6 +55,12 @@
 //   frame * 12 bytes: float X(player+0xF8), Y(+0xFC), Z(+0x100)
 // ============================================================================
 
+define(TAS_CAVE_VERSION, 637674246)  // 0x26022306
+alloc(tasCaveVersion, 4)
+registersymbol(tasCaveVersion)
+tasCaveVersion:
+  dd TAS_CAVE_VERSION
+
 
 // ============================================================================
 // CAVE 1: Replay Capture
@@ -135,9 +141,44 @@ tasMsgCapCave:
 //   push -01
 // ============================================================================
 
-alloc(tasRecordCave, 4096, Supreme_Game.dll+13FE40)
+alloc(tasRecordCave, 12288, Supreme_Game.dll+13FE40)
 registersymbol(tasRecordCave)
 label(tr_rec_mode)
+label(tr_play_mode)
+label(tr_play_apply_fullwm)
+label(tr_play_apply_direct)
+label(tr_play_done_release)
+label(tr_play_done_finalize)
+label(tr_p_skip_left)
+label(tr_p_skip_right)
+label(tr_p_skip_up)
+label(tr_p_skip_down)
+label(tr_p_skip_jump)
+label(tr_p_skip_shift)
+label(tr_p_left_up)
+label(tr_p_right_up)
+label(tr_p_up_up)
+label(tr_p_down_up)
+label(tr_p_jump_up)
+label(tr_p_shift_up)
+label(tr_pd_skip_left)
+label(tr_pd_skip_right)
+label(tr_pd_skip_up)
+label(tr_pd_skip_down)
+label(tr_pd_skip_jump)
+label(tr_pd_skip_shift)
+label(tr_pd_left_up)
+label(tr_pd_right_up)
+label(tr_pd_up_up)
+label(tr_pd_down_up)
+label(tr_pd_jump_up)
+label(tr_pd_shift_up)
+label(tr_pr_right)
+label(tr_pr_up)
+label(tr_pr_down)
+label(tr_pr_jump)
+label(tr_pr_shift)
+label(tr_pr_done)
 label(tr_done)
 label(tr_return)
 
@@ -160,9 +201,446 @@ tasRecordCave:
   // Replay frame counter
   mov ebx, [eax+14]
 
-  // Record only in mode 1
+  // Playback in mode 2, record in mode 1.
+  cmp dword ptr [tasState], 2
+  je tr_play_mode
   cmp dword ptr [tasState], 1
   jne tr_done
+  jmp tr_rec_mode
+
+tr_play_mode:
+  // Process each replay frame once.
+  cmp ebx, [tasState+34]
+  je tr_done
+  mov [tasState+34], ebx
+
+  // Map current replay frame to recorded TAS index using the recorded start frame.
+  mov eax, ebx
+  sub eax, [tasState+04]            // index = replay_frame - record_start_frame
+  js tr_done                        // replay not yet at record start
+  mov [tasState+0C], eax            // expose playback index for UI
+
+  // End check.
+  cmp eax, [tasState+08]            // recorded_count
+  jae tr_play_done_release
+
+  // Desired mask for this frame.
+  movzx esi, byte ptr [tasState+100+eax]
+
+  // Expected coords for drift UI.
+  lea edx, [eax+eax*2]
+  shl edx, 2
+  add edx, tasCoords
+  mov ecx, [edx]
+  mov [tasState+20], ecx
+  mov ecx, [edx+04]
+  mov [tasState+24], ecx
+  mov ecx, [edx+08]
+  mov [tasState+28], ecx
+
+  // changed bits = prev ^ current.
+  mov edi, [tasState+18]
+  mov [tasState+18], esi
+  xor edi, esi
+  test edi, edi
+  jz tr_done
+
+  // Prefer full WinMsg path (method 22 semantics), fallback to direct WM handlers.
+  mov eax, [tasMsgCap]
+  test eax, eax
+  je tr_play_apply_direct
+  jmp tr_play_apply_fullwm
+
+tr_play_apply_fullwm:
+  // LEFT (bit 0)
+  test edi, 1
+  jz tr_p_skip_left
+  test esi, 1
+  jz tr_p_left_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 014B0001
+  push 25
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_p_skip_left
+tr_p_left_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C14B0001
+  push 25
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_p_skip_left:
+
+  // RIGHT (bit 1)
+  test edi, 2
+  jz tr_p_skip_right
+  test esi, 2
+  jz tr_p_right_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 014D0001
+  push 27
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_p_skip_right
+tr_p_right_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C14D0001
+  push 27
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_p_skip_right:
+
+  // UP (bit 2)
+  test edi, 4
+  jz tr_p_skip_up
+  test esi, 4
+  jz tr_p_up_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 01480001
+  push 26
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_p_skip_up
+tr_p_up_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C1480001
+  push 26
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_p_skip_up:
+
+  // DOWN (bit 3)
+  test edi, 8
+  jz tr_p_skip_down
+  test esi, 8
+  jz tr_p_down_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 01500001
+  push 28
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_p_skip_down
+tr_p_down_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C1500001
+  push 28
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_p_skip_down:
+
+  // JUMP (bit 4)
+  test edi, 10
+  jz tr_p_skip_jump
+  test esi, 10
+  jz tr_p_jump_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 001D0001
+  push 000000A2
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_p_skip_jump
+tr_p_jump_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C01D0001
+  push 000000A2
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_p_skip_jump:
+
+  // SHIFT (bit 5)
+  test edi, 20
+  jz tr_p_skip_shift
+  test esi, 20
+  jz tr_p_shift_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 002A0001
+  push 10
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_p_skip_shift
+tr_p_shift_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C02A0001
+  push 10
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_p_skip_shift:
+  jmp tr_done
+
+tr_play_apply_direct:
+  // Resolve keyboard object: [SG+0x1D5450]+0x530.
+  mov ebx, [Supreme_Game.dll+1D5450]
+  test ebx, ebx
+  je tr_done
+  mov ebx, [ebx+530]
+  test ebx, ebx
+  je tr_done
+
+  // LEFT (bit 0)
+  test edi, 1
+  jz tr_pd_skip_left
+  test esi, 1
+  jz tr_pd_left_up
+  mov ecx, ebx
+  push 014B0001
+  push 4B
+  push 25
+  call HMG_Cetsup_Win32.dll+3940
+  jmp tr_pd_skip_left
+tr_pd_left_up:
+  mov ecx, ebx
+  push C14B0001
+  push 4B
+  push 25
+  call HMG_Cetsup_Win32.dll+3980
+tr_pd_skip_left:
+  // RIGHT (bit 1)
+  test edi, 2
+  jz tr_pd_skip_right
+  test esi, 2
+  jz tr_pd_right_up
+  mov ecx, ebx
+  push 014D0001
+  push 4D
+  push 27
+  call HMG_Cetsup_Win32.dll+3940
+  jmp tr_pd_skip_right
+tr_pd_right_up:
+  mov ecx, ebx
+  push C14D0001
+  push 4D
+  push 27
+  call HMG_Cetsup_Win32.dll+3980
+tr_pd_skip_right:
+  // UP (bit 2)
+  test edi, 4
+  jz tr_pd_skip_up
+  test esi, 4
+  jz tr_pd_up_up
+  mov ecx, ebx
+  push 01480001
+  push 48
+  push 26
+  call HMG_Cetsup_Win32.dll+3940
+  jmp tr_pd_skip_up
+tr_pd_up_up:
+  mov ecx, ebx
+  push C1480001
+  push 48
+  push 26
+  call HMG_Cetsup_Win32.dll+3980
+tr_pd_skip_up:
+  // DOWN (bit 3)
+  test edi, 8
+  jz tr_pd_skip_down
+  test esi, 8
+  jz tr_pd_down_up
+  mov ecx, ebx
+  push 01500001
+  push 50
+  push 28
+  call HMG_Cetsup_Win32.dll+3940
+  jmp tr_pd_skip_down
+tr_pd_down_up:
+  mov ecx, ebx
+  push C1500001
+  push 50
+  push 28
+  call HMG_Cetsup_Win32.dll+3980
+tr_pd_skip_down:
+  // JUMP (bit 4)
+  test edi, 10
+  jz tr_pd_skip_jump
+  test esi, 10
+  jz tr_pd_jump_up
+  mov ecx, ebx
+  push 001D0001
+  push 1D
+  push 000000A2
+  call HMG_Cetsup_Win32.dll+3940
+  jmp tr_pd_skip_jump
+tr_pd_jump_up:
+  mov ecx, ebx
+  push C01D0001
+  push 1D
+  push 000000A2
+  call HMG_Cetsup_Win32.dll+3980
+tr_pd_skip_jump:
+  // SHIFT (bit 5)
+  test edi, 20
+  jz tr_pd_skip_shift
+  test esi, 20
+  jz tr_pd_shift_up
+  mov ecx, ebx
+  push 002A0001
+  push 2A
+  push 10
+  call HMG_Cetsup_Win32.dll+3940
+  jmp tr_pd_skip_shift
+tr_pd_shift_up:
+  mov ecx, ebx
+  push C02A0001
+  push 2A
+  push 10
+  call HMG_Cetsup_Win32.dll+3980
+tr_pd_skip_shift:
+  jmp tr_done
+
+tr_play_done_release:
+  mov esi, [tasState+18]
+  test esi, esi
+  jz tr_play_done_finalize
+
+  mov eax, [tasMsgCap]
+  test eax, eax
+  je tr_pr_done
+
+  test esi, 1
+  jz tr_pr_right
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C14B0001
+  push 25
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_pr_right:
+  test esi, 2
+  jz tr_pr_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C14D0001
+  push 27
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_pr_up:
+  test esi, 4
+  jz tr_pr_down
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C1480001
+  push 26
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_pr_down:
+  test esi, 8
+  jz tr_pr_jump
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C1500001
+  push 28
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_pr_jump:
+  test esi, 10
+  jz tr_pr_shift
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C01D0001
+  push 000000A2
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_pr_shift:
+  test esi, 20
+  jz tr_play_done_finalize
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C02A0001
+  push 10
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_play_done_finalize
+
+tr_pr_done:
+  // Fallback release through direct WM handlers if full context is unavailable.
+  mov ebx, [Supreme_Game.dll+1D5450]
+  test ebx, ebx
+  je tr_play_done_finalize
+  mov ebx, [ebx+530]
+  test ebx, ebx
+  je tr_play_done_finalize
+  test esi, 1
+  jz @f
+  mov ecx, ebx
+  push C14B0001
+  push 4B
+  push 25
+  call HMG_Cetsup_Win32.dll+3980
+@@:
+  test esi, 2
+  jz @f
+  mov ecx, ebx
+  push C14D0001
+  push 4D
+  push 27
+  call HMG_Cetsup_Win32.dll+3980
+@@:
+  test esi, 4
+  jz @f
+  mov ecx, ebx
+  push C1480001
+  push 48
+  push 26
+  call HMG_Cetsup_Win32.dll+3980
+@@:
+  test esi, 8
+  jz @f
+  mov ecx, ebx
+  push C1500001
+  push 50
+  push 28
+  call HMG_Cetsup_Win32.dll+3980
+@@:
+  test esi, 10
+  jz @f
+  mov ecx, ebx
+  push C01D0001
+  push 1D
+  push 000000A2
+  call HMG_Cetsup_Win32.dll+3980
+@@:
+  test esi, 20
+  jz tr_play_done_finalize
+  mov ecx, ebx
+  push C02A0001
+  push 2A
+  push 10
+  call HMG_Cetsup_Win32.dll+3980
+
+tr_play_done_finalize:
+  mov dword ptr [tasState+18], 0
+  mov dword ptr [tasState], 0
+  mov dword ptr [tasState+34], FFFFFFFF
+  jmp tr_done
 
 tr_rec_mode:
   // key buffer chain: [[[SG+0x1D5450]+0x530]+0x30]
@@ -323,8 +801,8 @@ tasPumpCave:
   pushfd
   pushad
 
-  // Playback mode only
-  cmp dword ptr [tasState], 2
+  // Legacy playback mode only (mode 3). Primary playback runs in tasRecordCave.
+  cmp dword ptr [tasState], 3
   jne tp_cleanup
 
   // Require replay ptr and process each replay frame once

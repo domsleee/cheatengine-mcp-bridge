@@ -53,6 +53,17 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
+local TAS_CAVE_VERSION = 0x26022306
+
+local function safeAddr(name)
+  if type(getAddressSafe) == "function" then
+    return getAddressSafe(name)
+  end
+  local ok, a = pcall(getAddress, name)
+  if ok then return a end
+  return nil
+end
+
 local function readTextFile(path)
   local f = io.open(path, "rb")
   if not f then return nil end
@@ -74,19 +85,12 @@ local function isJmpHooked(address)
 end
 
 local function cavesAlreadyInstalled()
-  local function safeAddr(name)
-    if type(getAddressSafe) == "function" then
-      return getAddressSafe(name)
-    end
-    local ok, a = pcall(getAddress, name)
-    if ok then return a end
-    return nil
-  end
-
-  local sg = getAddress("Supreme_Game.dll")
-  local kernel = getAddress("HMG_Kernel.dll")
-  local w32 = getAddress("HMG_Cetsup_Win32.dll")
+  local sg = safeAddr("Supreme_Game.dll")
+  local kernel = safeAddr("HMG_Kernel.dll")
+  local w32 = safeAddr("HMG_Cetsup_Win32.dll")
   local msgCap = safeAddr("tasMsgCap") or 0
+  local verAddr = safeAddr("tasCaveVersion") or 0
+  local ver = (verAddr ~= 0) and (readInteger(verAddr) or 0) or 0
   if not sg or sg == 0 or not kernel or kernel == 0 or not w32 or w32 == 0 then
     return false
   end
@@ -94,12 +98,54 @@ local function cavesAlreadyInstalled()
          isJmpHooked(sg + 0x13FE40) and
          isJmpHooked(kernel + 0x4EF4) and
          isJmpHooked(w32 + 0x1830) and
-         msgCap ~= 0
+         msgCap ~= 0 and
+         ver == TAS_CAVE_VERSION
+end
+
+local function uninstallCavesBestEffort()
+  local sg = safeAddr("Supreme_Game.dll") or 0
+  local kernel = safeAddr("HMG_Kernel.dll") or 0
+  local w32 = safeAddr("HMG_Cetsup_Win32.dll") or 0
+
+  -- Restore original bytes first, then free symbols.
+  pcall(function()
+    if sg ~= 0 then
+      writeBytes(sg + 0x9E8F0, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)
+      writeBytes(sg + 0x13FE40, 0x55, 0x8B, 0xEC, 0x6A, 0xFF)
+    end
+    if kernel ~= 0 then
+      writeBytes(kernel + 0x4EF4, 0xE8, 0xE7, 0xFC, 0xFF, 0xFF)
+    end
+    if w32 ~= 0 then
+      writeBytes(w32 + 0x1830, 0x56, 0x8B, 0xF1, 0x8B, 0x4C, 0x24, 0x08, 0x32, 0xC0)
+    end
+  end)
+
+  local sym = {
+    "tasCaveVersion",
+    "replayCapture",
+    "replayCave",
+    "tasMsgCap",
+    "tasMsgCapCave",
+    "tasRecordCave",
+    "tasPumpCave"
+  }
+  local lines = {}
+  for _, s in ipairs(sym) do
+    local a = safeAddr(s)
+    if a and a ~= 0 then
+      lines[#lines + 1] = "unregistersymbol(" .. s .. ")"
+      lines[#lines + 1] = "dealloc(" .. s .. ")"
+    end
+  end
+  if #lines > 0 then
+    pcall(autoAssemble, table.concat(lines, "\n"))
+  end
 end
 
 local function installCavesFromFile()
   if cavesAlreadyInstalled() then
-    print("TAS caves already installed")
+    print("TAS caves already installed (version " .. tostring(TAS_CAVE_VERSION) .. ")")
     return true
   end
 
@@ -125,14 +171,22 @@ local function installCavesFromFile()
     return false
   end
 
-  local ok, err = pcall(autoAssemble, asmText)
-  if not ok then
+  uninstallCavesBestEffort()
+
+  local ok, ret, extra = pcall(autoAssemble, asmText)
+  if not ok or ret == false then
     print("Failed to install TAS caves from: " .. asmPath)
-    print(tostring(err))
+    if not ok then
+      print(tostring(ret))
+    else
+      print(tostring(extra or "autoAssemble returned false"))
+    end
     return false
   end
 
-  print("Installed TAS caves from: " .. asmPath)
+  local verAddr = safeAddr("tasCaveVersion") or 0
+  local ver = (verAddr ~= 0) and (readInteger(verAddr) or 0) or 0
+  print("Installed TAS caves from: " .. asmPath .. " (version " .. tostring(ver) .. ")")
   return true
 end
 
@@ -155,7 +209,7 @@ writeInteger(tasState + 0x30, 2)   -- inject_mode: 2=full WinMsg (method 22 prim
 writeInteger(tasState + 0x34, -1)  -- last replay frame gate
 
 local function getReplayPtr()
-  local rc = getAddress("replayCapture")
+  local rc = safeAddr("replayCapture")
   if not rc or rc == 0 then return nil end
   local ptr = readInteger(rc)
   if not ptr or ptr == 0 then return nil end
@@ -271,11 +325,25 @@ f.Height = y + 10
 local restartWatchTimer = nil
 
 local function waitForRestart(callback)
-  -- Save current replay pointer, send F5, watch for pointer to change
-  local oldReplayPtr = getReplayPtr()
+  -- Save current state, send F5, then detect restart via pointer OR frame reset.
+  local oldReplayPtr = getReplayPtr() or 0
+  local _, _, oldFrame = getPlayerAndFrame()
+  oldFrame = oldFrame or 0
   lblStatus.Caption = "Status: RESTARTING..."
 
   sendF5()
+
+  local function finish(frame, statusCaption)
+    if restartWatchTimer then
+      restartWatchTimer.Enabled = false
+      restartWatchTimer.destroy()
+      restartWatchTimer = nil
+    end
+    if statusCaption and statusCaption ~= "" then
+      lblStatus.Caption = statusCaption
+    end
+    callback(math.max(0, frame or 0))
+  end
 
   if restartWatchTimer then restartWatchTimer.Enabled = false; restartWatchTimer.destroy() end
   restartWatchTimer = createTimer(nil)
@@ -284,20 +352,24 @@ local function waitForRestart(callback)
   restartWatchTimer.OnTimer = function()
     elapsed = elapsed + 20
     if elapsed > 5000 then
-      -- Timeout
-      restartWatchTimer.Enabled = false; restartWatchTimer.destroy()
-      restartWatchTimer = nil
-      lblStatus.Caption = "Status: RESTART TIMEOUT"
+      -- Do not deadlock REC/PLAY on detection races.
+      local _, _, frameTimeout = getPlayerAndFrame()
+      finish(frameTimeout or 0, "Status: RESTART ASSUMED")
       return
     end
-    local newPtr = getReplayPtr()
-    if newPtr and newPtr ~= oldReplayPtr then
-      local _, _, frame = getPlayerAndFrame()
-      if frame < 100 then
-        restartWatchTimer.Enabled = false; restartWatchTimer.destroy()
-        restartWatchTimer = nil
-        callback(frame)
-      end
+    local newPtr = getReplayPtr() or 0
+    local _, _, frame = getPlayerAndFrame()
+    frame = frame or 0
+
+    local ptrRestart = (newPtr ~= 0 and (oldReplayPtr == 0 or newPtr ~= oldReplayPtr))
+    local frameReset = (oldFrame > 0 and frame >= 0 and frame + 40 < oldFrame)
+    local earlyFrame = (frame >= 0 and frame < 120)
+    local ptrSeen = (newPtr ~= 0)
+    local settledEarly = (elapsed >= 900 and earlyFrame and ptrSeen)
+    local forcedFallback = (elapsed >= 2200 and (earlyFrame or ptrSeen))
+
+    if (ptrRestart and earlyFrame) or frameReset or settledEarly or forcedFallback then
+      finish(frame)
     end
   end
 end
@@ -354,7 +426,6 @@ btnPlay.OnClick = function()
 
   releaseAllKeys()
   waitForRestart(function(frame)
-    writeInteger(tasState + 0x04, frame)  -- start frame
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
     lblStatus.Caption = "Status: PLAYING"
@@ -466,5 +537,10 @@ tasTimer.OnTimer = function()
 end
 
 f.show()
+pcall(function()
+  f.Position = "poScreenCenter"
+  f.bringToFront()
+  f.setFocus()
+end)
 print(string.format("TAS UI ready. hwnd=0x%X tasState=0x%X tasCoords=0x%X",
   hwnd, tasState, tasCoords))

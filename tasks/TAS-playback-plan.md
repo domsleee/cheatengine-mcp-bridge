@@ -386,6 +386,16 @@ The working path is tester method `22` (`raw_wm_full_frame_window_left`), which 
 
 ### Latest Measured Findings (2026-02-23)
 
+- Root-cause candidate for recent TAS `PLAY` drift:
+  - Playback consumed TAS log by incrementing `playback_pos` from the moment `PLAY` mode armed.
+  - `PLAY` also overwrote `tasState+0x04` (`start_frame`) on each restart.
+  - Restart-detection timing jitter can therefore shift the entire playback timeline run-to-run.
+- Implemented alignment fix in cave/UI:
+  - Playback index now maps from replay time directly:
+    - `index = replay_frame - record_start_frame`.
+  - TAS UI no longer rewrites `start_frame` when entering `PLAY`.
+  - Cave version bumped to `0x26022306` so reinstall is forced.
+
 - Runtime module bases remained stable in current session:
   - `Supreme_Game.dll = 0x00CC0000`
   - `HMG_Cetsup_Win32.dll = 0x00BF0000`
