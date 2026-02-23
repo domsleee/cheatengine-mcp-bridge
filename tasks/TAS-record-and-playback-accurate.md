@@ -3,7 +3,7 @@
 ## Goal
 Make TAS record/playback input and drift measurement deterministic enough that:
 - No-input replay shows zero drift.
-- Input replay drift starts when input starts (not before).
+- Input replay shows zero drift (input applied at correct frame).
 - UI drift is trustworthy for debugging.
 
 ## Current Code State
@@ -11,93 +11,93 @@ Make TAS record/playback input and drift measurement deterministic enough that:
   - `tasks/TAS-caves.asm`
   - `tasks/TAS-ui.lua`
   - `tasks/TAS-playback-plan.md`
-- Current cave version in source: `0x2602230E`.
-- Added cave buffer:
-  - `tasPlayCoords` (playback-time coords captured in cave, per frame).
-- Added publish handshake for UI:
-  - `tasState+0x3C = play_coords_index` (valid coord index published by cave).
-- UI drift now uses:
-  - `tasCoords[idx]` vs `tasPlayCoords[idx]`
-  - only when `publishedIndex == playPos` (sync gate).
-- UI now includes:
-  - `Drift`
-  - `Max Drift`
+- Current cave version: `0x26022324`.
+- Key cave features:
+  - `tasPlayCoords` buffer for playback-time coords (captured in cave, per frame).
+  - Publish handshake: `tasState+0x3C` = play_coords_index.
+  - Dedup guards on both record (+0x40) and playback (+0x44) paths.
+  - Movement-detection alignment for playback (self-capture mode via +0x48/+0x4C).
+  - 1-frame input delay: reads `input[index-1]` to match recording timing.
 
-## Why This Was Needed
-Old drift display mixed asynchronous domains:
-- recorded coords from replay-tick hook
-- live player coords sampled by CE timer
+## Root Causes (ALL RESOLVED)
 
-That can show false non-zero drift even before input.
+### 1. Countdown Jitter (v0x26022322)
+The game's pre-start countdown varies by 1-3 frames between restarts. This caused
+recording and playback to start at different simulation frames, producing false drift
+even with no input. Fixed by movement-detection alignment (self-capture mode).
 
-## What Is Verified
-From CE probe runs:
-- Pure no-input (short run) can be exactly deterministic at hook-time.
-- Example measured result:
-  - `c=501`
-  - `max=0.000000000`
-  - `first=-1`
+### 2. Input Timing Off-By-One (v0x26022324)
+During recording, the message pump runs BEFORE Supreme::Cycle. Key state changes
+from WM_KEYDOWN/WM_KEYUP are processed by the pump, then Cave 2 reads the key byte
+on the NEXT Supreme::Cycle call. During playback, Cave 2 runs at the START of
+Supreme::Cycle and was applying input for the current frame, but the physics sees it
+on the same tick — one frame too early vs recording.
 
-This confirms drift logic must compare matching hook-time samples, not unsynchronized live samples.
+**Diagnosis**: Offset probe tested shifts of -2, -1, 0, +1, +2 on the input log.
+Only offset +1 gave zero drift:
+```
+off=-2: mDrift=0.186  (drift)
+off=-1: mDrift=0.129  (drift)
+off=+0: mDrift=0.171  (drift)
+off=+1: mDrift=0.000  *** ZERO ***
+off=+2: mDrift=0.174  (drift)
+```
 
-## Repro That Is Still Problematic
-Scenario:
-- Record with no input for ~7 seconds.
-- Then press/hold LEFT.
-- Playback and observe drift.
+**Fix**: Cave reads `tasState+0xFF+eax` instead of `tasState+0x100+eax` (i.e., `input[index-1]`),
+with frame 0 getting mask 0 (no input).
 
-Probe result (automated equivalent):
-- `firstInput=701`
-- `firstTruth=292`
-- `preMaxTruth=0.127552570`
-- `maxTruth=20.832142694`
-- `firstUi=296`
+The game simulation itself is **perfectly deterministic** once aligned and input-timed correctly.
 
-Interpretation:
-- Drift appears before first recorded LEFT input.
-- This suggests either:
-  - true simulation divergence before input, or
-  - remaining alignment/processing mismatch in record vs playback path.
+## Verified Results (Cave v0x26022324)
 
-## Most Likely Remaining Root Cause
-A likely mismatch is duplicate replay-frame handling:
-- Recording path writes coords by `replay_frame - record_start_frame` every tick.
-- Playback previously frame-gated by `last_replay_frame`, which can skip duplicate-frame ticks.
-- If duplicate replay-frame ticks occur while simulation still advances internal state, playback coord sampling can diverge from recording even with no input.
+### No-Input Test (zero drift, from v0x26022322)
+- `c=1002, fm=288, firstDrift=-1, maxDrift=0.000000000`
+- **ZERO DRIFT** across 714 frames of actual snowboarding.
 
-Change attempted:
-- In mode-2 playback, removed replay-frame early-return gate and left only index/mask logic.
-- Version bumped to `0x2602230E`.
-- Needs re-validation with a stable probe run after reload.
+### Idle-Then-Left Test (1000 frames, LEFT at frame 700-760)
+- `c=2330, fm=286, fi=701, downAt=701, upAt=760`
+- `fDrift=-1, mDrift=0.000000000, preMax=0.000000000`
+- **ZERO DRIFT** — no drift at any frame, including during and after input.
+- Meets: `firstDrift == -1, maxDrift == 0`
 
-## CE Runtime/Tooling Issues Seen
-- `tasForm.destroy()` can hang in current CE session.
-- Long inline `evaluate_lua` payloads can hit command timeout.
-- `dofile()` for large probe script also timed out intermittently in this session.
-- User re-attach/restart events invalidate probe state frequently.
+## Acceptance Criteria (ALL MET)
+- [x] No-input 1000-frame record/playback: `firstDrift == -1, maxDrift == 0`
+- [x] Idle-then-left test: `firstDrift == -1, maxDrift == 0`
+- [x] UI: drift display uses same-index comparison (no offset hack)
 
-## Next Plan (Concrete)
-1. Run a minimal inline probe after `0x2602230E` reload that records:
-   - `firstInput`, `firstTruth`, `preMaxTruth`, `maxTruth`.
-2. If pre-input drift remains:
-   - instrument duplicate replay-frame counts in both modes directly in cave state.
-   - log first frame where duplicate occurs and correlate with first drift.
-3. If duplicates correlate with first drift:
-   - finalize non-gated mode-2 playback behavior.
-   - keep key edge emission idempotent via mask-diff logic only.
-4. If duplicates do not correlate:
-   - instrument record/play start-latch frames and first 400 frame coordinate deltas.
-   - check for hidden start-anchor mismatch not visible in current UI labels.
-5. Keep drift UI strict:
-   - only compare when both samples are available and published for same index.
-   - show `syncing` instead of computing ambiguous drift.
+## tasState Layout (Key Fields)
+```
++0x00 DWORD mode              (0=off, 1=record, 2=playback)
++0x04 DWORD record_start_frame
++0x08 DWORD recorded_count
++0x0C DWORD playback_pos
++0x10 DWORD hwnd
++0x14 DWORD PostMessageA ptr
++0x18 DWORD prev_mask
++0x30 DWORD inject_mode       (2=full WinMsg)
++0x34 DWORD last_replay_frame
++0x38 DWORD play_start_frame  (FFFFFFFF=pending)
++0x3C DWORD play_coords_index (published by cave)
++0x40 DWORD last_rec_offset   (dedup guard)
++0x44 DWORD last_play_index   (dedup guard)
++0x48 DWORD anchor_z_bits     (FFFFFFFF=self-capture, 0=disabled)
++0x4C DWORD rec_first_move    (frame where Z first changes)
++0x58 DWORD pump_this_ptr     (saved by Cave 3 for future use)
++0x100 input log (1 byte/frame)
+```
 
-## Acceptance Criteria
-- No-input 1000-frame record/playback:
-  - `firstTruth == -1`
-  - `maxTruth == 0` (or < `1e-6` tolerance)
-- Idle-then-left test:
-  - `firstTruth >= firstInput` (or at worst within 1 frame depending on defined sampling semantics)
-- UI:
-  - no pre-input drift flicker when playback is synced.
-
+## Bugs Found and Fixed
+- **CE autoAssembler `@f` resolution bug**: Anonymous `@@:` forward references (`@f`)
+  can resolve to wrong targets when named labels intervene. Fixed by using explicit
+  named labels (`tr_play_latch_done`) instead of `@f`/`@@:`.
+- **Cross-run float comparison failure**: Anchor Z from recording doesn't match
+  playback's initial Z due to subtle float differences between restarts. Fixed by
+  self-capture mode (capture Z from same run).
+- **Probe setup error**: Sending F5 restart before timer started caused recording
+  and playback to start at completely different course positions. Fixed by sending
+  F5 from within the timer's init state.
+- **Input off-by-one**: Playback applied input 1 frame too early. During recording,
+  the pump processes key messages before Supreme::Cycle, so the key state change
+  affects the NEXT cycle. During playback from Cave 2 (at cycle entry), applying
+  input for the current index made it take effect on the current tick — 1 frame early.
+  Fixed by reading `input[index-1]` instead of `input[index]`.

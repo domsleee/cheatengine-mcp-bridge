@@ -40,17 +40,18 @@ local function endOk(m)
 end
 
 local function fastZero(addr, size)
-  local chunk = {}
-  for i = 1, 256 do chunk[i] = 0 end
+  -- Use CE's built-in memrec fill via auto-assemble trick or just writeBytes batch
+  local t = {}
+  for i = 1, math.min(size, 4096) do t[i] = 0 end
   local pos = 0
   while pos < size do
-    local n = math.min(256, size - pos)
-    if n == 256 then
-      writeBytes(addr + pos, chunk)
+    local n = math.min(#t, size - pos)
+    if n == #t then
+      writeBytes(addr + pos, t)
     else
-      local small = {}
-      for i = 1, n do small[i] = 0 end
-      writeBytes(addr + pos, small)
+      local s = {}
+      for i = 1, n do s[i] = 0 end
+      writeBytes(addr + pos, s)
     end
     pos = pos + n
   end
@@ -94,8 +95,7 @@ end
 
 local function sendF5()
   send(0x100, 0x74, 0x003F0001)
-  sleep(50)
-  send(0x101, 0x74, 0xC03F0001)
+  -- F5 up sent from timer after delay (no sleep here)
 end
 
 local function releaseAllKeys()
@@ -195,9 +195,7 @@ j.timer.OnTimer = function()
       writeInteger(j.tasState + 0x10, j.hwnd)
       writeInteger(j.tasState + 0x14, j.postMsg)
 
-      fastZero(j.tasState + 0x100, 40000)
-      fastZero(j.tasCoords, 40000 * 12)
-      fastZero(j.tasPlayCoords, 40000 * 12)
+      -- Input log is overwritten during recording; no need to pre-zero
       writeInteger(j.tasState + 0x00, 0)
       writeInteger(j.tasState + 0x04, -1)
       writeInteger(j.tasState + 0x08, 0)
@@ -207,12 +205,44 @@ j.timer.OnTimer = function()
       writeInteger(j.tasState + 0x34, -1)
       writeInteger(j.tasState + 0x38, -1)
       writeInteger(j.tasState + 0x3C, -1)
+      writeInteger(j.tasState + 0x40, -1)
+      writeInteger(j.tasState + 0x44, -1)
       writeInteger(j.tasState + 0x50, 0)
 
-      releaseAllKeys()
-      sendF5()
-      beginRestart("wait_rec")
-      j.msg = "wait rec restart"
+      -- Queue key releases + F5 to send one per timer tick (avoid blocking)
+      j.sendQueue = {
+        {0x101, 0x25, 0xC14B0001}, {0x101, 0x27, 0xC14D0001},
+        {0x101, 0x26, 0xC1480001}, {0x101, 0x28, 0xC1500001},
+        {0x101, 0xA2, 0xC01D0001}, {0x101, 0x11, 0xC01D0001},
+        {0x101, 0x10, 0xC02A0001}, {0x101, 0xA0, 0xC02A0001},
+        {0x100, 0x74, 0x003F0001},  -- F5 down
+      }
+      j.sendIdx = 1
+      j.state = "send_queue"
+      j.msg = "sending keys"
+      return
+    end
+
+    if j.state == "send_queue" then
+      if j.sendIdx <= #j.sendQueue then
+        local m = j.sendQueue[j.sendIdx]
+        send(m[1], m[2], m[3])
+        j.sendIdx = j.sendIdx + 1
+      else
+        -- All sent, wait for F5 up
+        j.f5Tick = getTickCount()
+        j.state = "wait_f5up_rec"
+        j.msg = "wait f5 up"
+      end
+      return
+    end
+
+    if j.state == "wait_f5up_rec" then
+      if getTickCount() - j.f5Tick >= 80 then
+        send(0x101, 0x74, 0xC03F0001)
+        beginRestart("wait_rec")
+        j.msg = "wait rec restart"
+      end
       return
     end
 
@@ -255,15 +285,44 @@ j.timer.OnTimer = function()
         writeInteger(j.tasState + 0x34, -1)
         writeInteger(j.tasState + 0x38, -1)
         writeInteger(j.tasState + 0x3C, -1)
+        writeInteger(j.tasState + 0x40, -1)
+        writeInteger(j.tasState + 0x44, -1)
+
+        -- Movement-detection alignment: find first frame where Z changes
+        local recFirstMove = -1
+        local initZ = readInteger(j.tasCoords + 8)  -- Z bits of frame 0
+        for fi = 1, j.recordedCount - 1 do
+          local zb = readInteger(j.tasCoords + fi * 12 + 8)
+          if zb ~= initZ then recFirstMove = fi; break end
+        end
+        if recFirstMove > 0 then
+          writeInteger(j.tasState + 0x48, 0xFFFFFFFF)  -- self-capture mode
+          writeInteger(j.tasState + 0x4C, recFirstMove)
+        else
+          writeInteger(j.tasState + 0x48, 0)
+          writeInteger(j.tasState + 0x4C, 0)
+        end
+        j.recFirstMove = recFirstMove
+
         releaseAllKeys()
         sendF5()
-        beginRestart("wait_play")
-        j.msg = "wait play restart"
+        j.f5Tick = getTickCount()
+        j.state = "wait_f5up_play"
+        j.msg = "wait f5 up (play)"
         return
       end
 
       if getTickCount() - j.recordingTick > 30000 then
         endErr("record timeout count=" .. tostring(count))
+      end
+      return
+    end
+
+    if j.state == "wait_f5up_play" then
+      if getTickCount() - j.f5Tick >= 80 then
+        send(0x101, 0x74, 0xC03F0001)
+        beginRestart("wait_play")
+        j.msg = "wait play restart"
       end
       return
     end
@@ -298,12 +357,13 @@ j.timer.OnTimer = function()
 
     if j.state == "analyze" then
       local count = readInteger(j.tasState + 0x08) or j.recordedCount or 0
+      local fm = math.max(0, j.recFirstMove or 0)  -- skip pre-latch frames
       local firstInput = -1
       local firstTruth = -1
       local maxTruth = 0
       local preMaxTruth = 0
 
-      for i = 0, count - 1 do
+      for i = fm, count - 1 do
         local b = readBytes(j.tasState + 0x100 + i, 1) or 0
         if firstInput < 0 and (b & 1) ~= 0 then firstInput = i end
 
@@ -315,7 +375,7 @@ j.timer.OnTimer = function()
       end
 
       if firstInput > 0 then
-        for i = 0, firstInput - 1 do
+        for i = fm, firstInput - 1 do
           local rx, ry, rz = readCoord(j.tasCoords, i)
           local px, py, pz = readCoord(j.tasPlayCoords, i)
           local dd = dist(px, py, pz, rx, ry, rz)
@@ -324,16 +384,15 @@ j.timer.OnTimer = function()
       end
 
       endOk(string.format(
-        "OK recCount=%d downSentAt=%d upSentAt=%d firstInput=%d firstTruth=%d preMaxTruth=%.9f maxTruth=%.9f firstUi=%d maxUi=%.9f",
+        "OK c=%d fm=%d fi=%d downAt=%d upAt=%d fDrift=%d mDrift=%.9f preMax=%.9f",
         count,
+        fm,
+        firstInput,
         j.downFrame or -1,
         j.upFrame or -1,
-        firstInput,
         firstTruth,
-        preMaxTruth,
         maxTruth,
-        j.firstUi or -1,
-        j.maxUi or 0
+        preMaxTruth
       ))
       return
     end

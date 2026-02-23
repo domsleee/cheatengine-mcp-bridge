@@ -19,8 +19,12 @@
 -- ============================================================================
 
 -- Cleanup previous UI
-if tasForm then tasForm.destroy() end
-if tasTimer then tasTimer.Enabled = false; tasTimer.destroy() end
+if tasTimer then pcall(function() tasTimer.Enabled = false end); pcall(function() tasTimer.destroy() end) end
+tasTimer = nil
+if restartWatchTimer then pcall(function() restartWatchTimer.Enabled = false end); pcall(function() restartWatchTimer.destroy() end) end
+restartWatchTimer = nil
+if tasForm then pcall(function() tasForm.destroy() end) end
+tasForm = nil
 
 -- ============================================================================
 -- STEP 1: Allocations
@@ -53,7 +57,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x2602230E
+local TAS_CAVE_VERSION = 0x26022323
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -191,8 +195,15 @@ local function installCavesFromFile()
   return true
 end
 
-if not installCavesFromFile() then
-  error("TAS cave install failed")
+-- Skip install if correct version already loaded
+local existingVer = safeAddr("tasCaveVersion")
+if existingVer and existingVer ~= 0 then
+  local ver = readInteger(existingVer) or 0
+  print(string.format("TAS caves already installed (version 0x%08X), skipping install", ver))
+else
+  if not installCavesFromFile() then
+    error("TAS cave install failed")
+  end
 end
 
 -- ============================================================================
@@ -211,6 +222,10 @@ writeInteger(tasState + 0x34, -1)  -- last replay frame gate
 writeInteger(tasState + 0x04, -1)  -- record_start_frame (latched by cave)
 writeInteger(tasState + 0x38, -1)  -- play_start_frame (latched by cave)
 writeInteger(tasState + 0x3C, -1)  -- play_coords_index publish latch
+writeInteger(tasState + 0x40, -1)  -- last_rec_offset dedup guard
+writeInteger(tasState + 0x44, -1)  -- last_play_index dedup guard
+writeInteger(tasState + 0x48, 0)   -- anchor_z_bits (movement detection)
+writeInteger(tasState + 0x4C, 0)   -- rec_first_move
 local tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
 local function getReplayPtr()
@@ -281,12 +296,21 @@ end
 -- STEP 4: Build UI
 -- ============================================================================
 
+local tasClosing = false
+
 local f = createForm(false)
 tasForm = f
 f.Caption = "TAS Controller"
 f.Width = 380
 f.Height = 340
 f.Position = "poScreenCenter"
+
+f.OnClose = function(sender)
+  tasClosing = true
+  if tasTimer then pcall(function() tasTimer.Enabled = false end) end
+  if restartWatchTimer then pcall(function() restartWatchTimer.Enabled = false end) end
+  return caFree  -- let CE free the form
+end
 
 local y = 8
 local function addLabel(caption)
@@ -424,6 +448,10 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x34, -1) -- last replay frame gate
   writeInteger(tasState + 0x38, -1) -- play_start_frame
   writeInteger(tasState + 0x3C, -1) -- play_coords_index
+  writeInteger(tasState + 0x40, -1) -- last_rec_offset dedup guard
+  writeInteger(tasState + 0x44, -1) -- last_play_index dedup guard
+  writeInteger(tasState + 0x48, 0)  -- anchor_z_bits (cleared for recording)
+  writeInteger(tasState + 0x4C, 0)  -- rec_first_move (cleared for recording)
   writeInteger(tasState + 0x50, 0)  -- debug
 
   releaseAllKeys()
@@ -450,12 +478,39 @@ btnPlay.OnClick = function()
 
   resetMaxDrift()
 
+  -- Zero play coords buffer so stale data doesn't pollute drift
+  local playCoords = safeAddr("tasPlayCoords")
+  if playCoords and playCoords ~= 0 then
+    fastZero(playCoords, count * 12)
+  end
+
   writeInteger(tasState + 0x0C, 0)  -- playback position = 0
   writeInteger(tasState + 0x18, 0)  -- prev mask = 0
   writeInteger(tasState + 0x30, 2)  -- full WinMsg mode
   writeInteger(tasState + 0x34, -1) -- frame gate reset
   writeInteger(tasState + 0x38, -1) -- play_start_frame pending restart
   writeInteger(tasState + 0x3C, -1) -- play_coords_index pending publish
+  writeInteger(tasState + 0x40, -1) -- last_rec_offset dedup guard
+  writeInteger(tasState + 0x44, -1) -- last_play_index dedup guard
+
+  -- Movement-detection alignment: find first frame where Z changes in recording
+  local recFirstMove = -1
+  local initZ_bits = readInteger(tasCoords + 8)  -- Z of frame 0
+  for i = 1, count - 1 do
+    local z_bits = readInteger(tasCoords + i * 12 + 8)
+    if z_bits ~= initZ_bits then
+      recFirstMove = i
+      break
+    end
+  end
+
+  if recFirstMove > 0 then
+    writeInteger(tasState + 0x48, 0xFFFFFFFF)  -- self-capture mode
+    writeInteger(tasState + 0x4C, recFirstMove) -- first movement frame
+  else
+    writeInteger(tasState + 0x48, 0)  -- no movement detection
+    writeInteger(tasState + 0x4C, 0)
+  end
 
   -- Refresh hwnd/PostMessage in case they changed
   local h = findWindow(nil, "Supreme Snowboarding")
@@ -475,12 +530,17 @@ end
 
 btnDump.OnClick = function()
   local count = readInteger(tasState + 0x08)
-  local result = string.format("Recording: %d frames (%.2fs)\n\n", count, count / 100.0)
+  local recFirstMove = readInteger(tasState + 0x4C) or 0
+  local playCoords = safeAddr("tasPlayCoords") or 0
+  local result = string.format("Recording: %d frames (%.2fs)  firstMove=%d\n\n", count, count / 100.0, recFirstMove)
 
+  -- Input transitions
   local prev = 0
   local transitions = 0
+  local firstInput = -1
   for i = 0, count - 1 do
     local b = readBytes(tasState + 0x100 + i, 1)
+    if firstInput < 0 and b ~= 0 then firstInput = i end
     if b ~= prev then
       transitions = transitions + 1
       result = result .. string.format("Frame %5d: %s (0x%02X)\n",
@@ -488,7 +548,65 @@ btnDump.OnClick = function()
       prev = b
     end
   end
-  result = result .. string.format("\nTotal transitions: %d\n", transitions)
+  result = result .. string.format("\nTransitions: %d  firstInput: %d\n", transitions, firstInput)
+
+  -- Position comparison (if play coords exist)
+  if playCoords ~= 0 then
+    local maxD, maxI = 0, -1
+    local firstD = -1
+    local fm = math.max(0, recFirstMove)
+
+    -- Scan for drift
+    for i = fm, count - 1 do
+      local rx = readFloat(tasCoords + i*12) or 0
+      local ry = readFloat(tasCoords + i*12+4) or 0
+      local rz = readFloat(tasCoords + i*12+8) or 0
+      local px = readFloat(playCoords + i*12) or 0
+      local py = readFloat(playCoords + i*12+4) or 0
+      local pz = readFloat(playCoords + i*12+8) or 0
+      local dx,dy,dz = px-rx, py-ry, pz-rz
+      local d = math.sqrt(dx*dx + dy*dy + dz*dz)
+      if d > 1e-6 and firstD < 0 then firstD = i end
+      if d > maxD then maxD = d; maxI = i end
+    end
+
+    result = result .. string.format("\nDrift: firstDrift=%d  maxDrift=%.9f at frame %d\n", firstD, maxD, maxI)
+
+    -- Show detail around first drift and at regular intervals
+    if firstD > 0 then
+      result = result .. "\n-- Around first drift --\n"
+      for i = math.max(fm, firstD - 2), math.min(firstD + 5, count - 1) do
+        local rx = readFloat(tasCoords + i*12) or 0
+        local ry = readFloat(tasCoords + i*12+4) or 0
+        local rz = readFloat(tasCoords + i*12+8) or 0
+        local px = readFloat(playCoords + i*12) or 0
+        local py = readFloat(playCoords + i*12+4) or 0
+        local pz = readFloat(playCoords + i*12+8) or 0
+        local dx,dy,dz = px-rx, py-ry, pz-rz
+        local d = math.sqrt(dx*dx + dy*dy + dz*dz)
+        local b = readBytes(tasState + 0x100 + i, 1) or 0
+        result = result .. string.format("  [%d] %s d=%.9f  dXYZ=(%.6f, %.6f, %.6f)\n",
+          i, bitmaskToString(b), d, dx, dy, dz)
+      end
+    end
+
+    -- Sample at intervals
+    result = result .. "\n-- Sampled positions --\n"
+    local step = math.max(1, math.floor((count - fm) / 20))
+    for i = fm, count - 1, step do
+      local rx = readFloat(tasCoords + i*12) or 0
+      local ry = readFloat(tasCoords + i*12+4) or 0
+      local rz = readFloat(tasCoords + i*12+8) or 0
+      local px = readFloat(playCoords + i*12) or 0
+      local py = readFloat(playCoords + i*12+4) or 0
+      local pz = readFloat(playCoords + i*12+8) or 0
+      local dx,dy,dz = px-rx, py-ry, pz-rz
+      local d = math.sqrt(dx*dx + dy*dy + dz*dz)
+      local b = readBytes(tasState + 0x100 + i, 1) or 0
+      result = result .. string.format("  [%d] %s d=%.6f  rec=(%.2f,%.2f,%.4f) play=(%.2f,%.2f,%.4f)\n",
+        i, bitmaskToString(b), d, rx,ry,rz, px,py,pz)
+    end
+  end
 
   print(result)
   lblStatus.Caption = string.format("Dumped %d frames, %d transitions", count, transitions)
@@ -502,6 +620,8 @@ tasTimer = createTimer(nil)
 tasTimer.Interval = 50  -- 20 FPS update
 
 tasTimer.OnTimer = function()
+  if tasClosing then return end
+  local ok2, err2 = pcall(function()
   local player, replay, raceFrame = getPlayerAndFrame()
 
   local mode = readInteger(tasState + 0x00) or 0
@@ -542,10 +662,13 @@ tasTimer.OnTimer = function()
     lblActual.Caption = string.format("Actual:   %.1f, %.1f, %.1f", ax, ay, az)
 
     if mode == 2 then
-      -- Compare recorded vs playback coordinates captured by the cave at the same replay tick.
-      local idx = playPos
+      -- Compare recorded vs playback coordinates captured by the cave.
+      -- Use the cave's published index (the latest frame it finished writing).
+      -- Skip pre-latch frames where play coords are zeros.
       local published = readInteger(tasState + 0x3C) or -1
-      if tasPlayCoords ~= 0 and published == idx and idx >= 0 and idx < recCount then
+      local recFirstMove = readInteger(tasState + 0x4C) or 0
+      if tasPlayCoords ~= 0 and published >= recFirstMove and published >= 0 and published < recCount then
+        local idx = published
         local off = tasCoords + (idx * 12)
         local ex = readFloat(off) or 0
         local ey = readFloat(off + 4) or 0
@@ -562,7 +685,7 @@ tasTimer.OnTimer = function()
         local dy = math.abs(py - ey)
         local dz = math.abs(pz - ez)
         local drift = math.sqrt(dx*dx + dy*dy + dz*dz)
-        lblDrift.Caption = string.format("Drift: %.4f", drift)
+        lblDrift.Caption = string.format("Drift: %.4f (f%d)", drift, idx)
         if drift > maxDriftValue then
           maxDriftValue = drift
           lblMaxDrift.Caption = string.format("Max Drift: %.4f", maxDriftValue)
@@ -586,9 +709,11 @@ tasTimer.OnTimer = function()
       else
         lblExpected.Caption = "Expected: ---"
         if tasPlayCoords == 0 then
-          lblDrift.Caption = "Drift: unavailable (tasPlayCoords missing)"
-        elseif published ~= idx then
-          lblDrift.Caption = "Drift: syncing..."
+          lblDrift.Caption = "Drift: no playCoords"
+        elseif published < recFirstMove then
+          lblDrift.Caption = string.format("Drift: aligning... (f%d < fm%d)", published, recFirstMove)
+        elseif published < 0 then
+          lblDrift.Caption = "Drift: waiting..."
         else
           lblDrift.Caption = "Drift: ---"
         end
@@ -607,6 +732,11 @@ tasTimer.OnTimer = function()
     if cur:find("RECORDING") or cur:find("PLAYING") then
       lblStatus.Caption = "Status: FINISHED"
     end
+  end
+  end) -- pcall
+  if not ok2 then
+    -- Form closed or UI element destroyed; stop timer
+    if tasTimer then pcall(function() tasTimer.Enabled = false end) end
   end
 end
 

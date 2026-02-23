@@ -42,6 +42,10 @@
 //   +0x34 DWORD last_replay_frame (set to FFFFFFFF when PLAY starts)
 //   +0x38 DWORD play_start_frame   (set to FFFFFFFF before PLAY; latched by cave)
 //   +0x3C DWORD play_coords_index (last published tasPlayCoords index; FFFFFFFF=none)
+//   +0x40 DWORD last_rec_offset   (last written record offset; FFFFFFFF=none; dedup guard)
+//   +0x44 DWORD last_play_index   (last written play-coord index; FFFFFFFF=none; dedup guard)
+//   +0x48 DWORD anchor_z_bits     (FFFFFFFF=self-capture mode; 0=disabled; other=captured anchor Z)
+//   +0x4C DWORD rec_first_move   (recording frame index where movement first occurs; set by Lua)
 //   +0x50 DWORD debug_mask
 //   +0x100 input log (1 byte/frame)
 //
@@ -57,7 +61,7 @@
 //   frame * 12 bytes: float X(player+0xF8), Y(+0xFC), Z(+0x100)
 // ============================================================================
 
-define(TAS_CAVE_VERSION, $2602230E)
+define(TAS_CAVE_VERSION, $26022324)
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
@@ -184,6 +188,13 @@ label(tr_pr_down)
 label(tr_pr_jump)
 label(tr_pr_shift)
 label(tr_pr_done)
+label(tr_rec_skip_coords)
+label(tr_play_skip_coords)
+label(tr_play_latch_now)
+label(tr_play_check_move)
+label(tr_play_latch_done)
+label(tr_play_frame0)
+label(tr_play_have_mask)
 label(tr_done)
 label(tr_return)
 
@@ -214,15 +225,37 @@ tasRecordCave:
   jmp tr_rec_mode
 
 tr_play_mode:
-  // Keep replay frame visible for UI/debug. Do not frame-gate mode-2 playback here:
-  // duplicate replay-frame ticks can still advance simulation state and must publish coords.
+  // Keep replay frame visible for UI/debug.
   mov [tasState+34], ebx
 
-  // Latch playback-start frame on first processed playback tick.
+  // Latch playback-start frame.
+  // Movement-detection alignment (self-capture mode):
+  //   +0x48 = FFFFFFFF -> capture initial Z from current frame, wait for change
+  //   +0x48 = 0        -> disabled, simple latch
+  //   +0x48 = other    -> anchor captured, compare current Z
   cmp dword ptr [tasState+38], FFFFFFFF
-  jne @f
+  jne tr_play_latch_done
+  cmp dword ptr [tasState+48], 0
+  je tr_play_latch_now
+  cmp dword ptr [tasState+48], FFFFFFFF
+  jne tr_play_check_move
+  // Self-capture: grab initial Z on first playback tick
+  mov ecx, [ebp+100]
+  mov [tasState+48], ecx
+  jmp tr_done
+tr_play_check_move:
+  // Compare current Z to captured anchor Z
+  mov ecx, [ebp+100]
+  cmp ecx, [tasState+48]
+  je tr_done                      // still at initial position, keep waiting
+  // Movement detected! Latch play_start = replay_frame - rec_first_move
+  mov ecx, ebx
+  sub ecx, [tasState+4C]
+  mov [tasState+38], ecx
+  jmp tr_play_latch_done
+tr_play_latch_now:
   mov [tasState+38], ebx
-@@:
+tr_play_latch_done:
 
   // Map current replay frame to TAS index using latched playback-start frame.
   mov eax, ebx
@@ -234,9 +267,22 @@ tr_play_mode:
   jae tr_play_done_release
 
   // Desired mask for this frame.
-  movzx esi, byte ptr [tasState+100+eax]
+  // 1-frame delay: read input[index-1] to match pump→cycle timing.
+  mov [tasState+0C], eax            // expose playback index for UI
+  test eax, eax
+  jz tr_play_frame0
+  movzx esi, byte ptr [tasState+FF+eax]   // input[index-1]
+  jmp tr_play_have_mask
+tr_play_frame0:
+  xor esi, esi
+tr_play_have_mask:
 
-  // Expected coords for drift UI.
+  // Dedup: only capture coords on FIRST tick for each index.
+  cmp eax, [tasState+44]
+  je tr_play_skip_coords
+  mov [tasState+44], eax
+
+  // Expected coords for drift UI (first tick only).
   lea edx, [eax+eax*2]
   shl edx, 2
   add edx, tasCoords
@@ -247,7 +293,7 @@ tr_play_mode:
   mov ecx, [edx+08]
   mov [tasState+28], ecx
 
-  // Capture playback-time actual coords at the same hook point for deterministic E2E diffing.
+  // Capture playback-time actual coords (first tick only).
   lea edx, [eax+eax*2]
   shl edx, 2
   add edx, tasPlayCoords
@@ -258,8 +304,8 @@ tr_play_mode:
   mov ecx, [ebp+100]
   mov [edx+08], ecx
   mov [tasState+3C], eax            // publish coordinate index after full write
-  mov [tasState+0C], eax            // expose playback index for UI
 
+tr_play_skip_coords:
   // changed bits = prev ^ current.
   mov edi, [tasState+18]
   mov [tasState+18], esi
@@ -664,6 +710,8 @@ tr_play_done_finalize:
   mov dword ptr [tasState+34], FFFFFFFF
   mov dword ptr [tasState+38], FFFFFFFF
   mov dword ptr [tasState+3C], FFFFFFFF
+  mov dword ptr [tasState+44], FFFFFFFF
+  mov dword ptr [tasState+48], 0          // clear anchor to prevent re-trigger
   jmp tr_done
 
 tr_rec_mode:
@@ -728,11 +776,16 @@ tr_rec_mode:
   cmp eax, 9C40                 // max 40000 frames
   jae tr_done
 
-  // Log input byte
+  // Log input byte (always, latest mask wins)
   lea edi, [tasState+100]
   mov [edi+eax], dl
 
-  // Log coords to tasCoords (12 bytes/frame)
+  // Dedup: only capture coords on FIRST tick for each offset.
+  cmp eax, [tasState+40]
+  je tr_rec_skip_coords
+  mov [tasState+40], eax
+
+  // Log coords to tasCoords (12 bytes/frame) — first tick only
   lea edi, [eax+eax*2]
   shl edi, 2
   add edi, tasCoords
@@ -743,11 +796,13 @@ tr_rec_mode:
   mov esi, [ebp+100]
   mov [edi+08], esi
 
+tr_rec_skip_coords:
   // recorded_count = max(recorded_count, offset+1)
   lea ecx, [eax+01]
   cmp ecx, [tasState+08]
   jbe tr_done
   mov [tasState+08], ecx
+  jmp tr_done
 
 tr_done:
   popfd
@@ -823,7 +878,87 @@ label(tp_rel_fw_jump)
 label(tp_rel_fw_shift)
 
 tasPumpCave:
-  // Original overwritten call
+  // Save pump's 'this' pointer for event queue flush from Cave 2.
+  // ecx here = the HMG_Kernel object passed to Handle_OS_Messages (+4BE0).
+  mov [tasState+58], ecx
+
+  // -----------------------------------------------------------------------
+  // PRE-PUMP section (reserved for future use, currently disabled for mode 2)
+  // -----------------------------------------------------------------------
+  pushad
+  pushfd
+
+  mov dword ptr [tasState+54], 1    // flag: pre-pump injection phase
+
+  // Mode 2 pre-pump injection disabled — injection done in Cave 2 (Supreme::Cycle).
+  // Mode 4 reserved for future pre-pump injection if needed.
+  cmp dword ptr [tasState], 4
+  jne tp_pre_done
+
+  // Need play_start to be latched (set by Cave 2's movement detection)
+  cmp dword ptr [tasState+38], FFFFFFFF
+  je tp_pre_done
+
+  // Require replay ptr
+  mov eax, [replayCapture]
+  test eax, eax
+  je tp_pre_done
+
+  // Replay frame → playback index
+  mov ebx, [eax+14]
+  mov eax, ebx
+  sub eax, [tasState+38]            // index = replay_frame - play_start_frame
+  js tp_pre_done
+
+  // End check
+  cmp eax, [tasState+08]            // recorded_count
+  jae tp_pre_end_release
+
+  // Dedup: only inject once per replay frame advance
+  cmp ebx, [tasState+34]
+  je tp_pre_done
+  mov [tasState+34], ebx
+
+  // Desired mask for this frame
+  movzx esi, byte ptr [tasState+100+eax]
+  mov [tasState+0C], eax            // expose playback index for UI
+
+  // changed bits = prev ^ current
+  mov edi, [tasState+18]
+  mov [tasState+18], esi
+  xor edi, esi
+  test edi, edi
+  jz tp_pre_done
+
+  // Inject via full WinMsg path (primary), fallback to direct handlers
+  cmp dword ptr [tasState+30], 2
+  je tp_fullwm_path
+  cmp dword ptr [tasState+30], 1
+  je tp_post_path
+  jmp tp_direct_path
+
+tp_pre_end_release:
+  // Playback finished — release held keys, stop mode
+  mov esi, [tasState+18]
+  test esi, esi
+  jz tp_pre_end_finalize
+
+  cmp dword ptr [tasState+30], 2
+  je tp_release_fullwm
+  cmp dword ptr [tasState+30], 1
+  je tp_release_post
+  jmp tp_release_direct
+
+tp_pre_end_finalize:
+  mov dword ptr [tasState+18], 0
+  mov dword ptr [tasState], 0
+  mov dword ptr [tasState+34], FFFFFFFF
+
+tp_pre_done:
+  popfd
+  popad
+
+  // Original overwritten call (processes message queue including our injected keys)
   call HMG_Kernel.dll+4BE0
 
   // Preserve EAX (AL is consumed by test al,al at +4EF9)
@@ -831,7 +966,9 @@ tasPumpCave:
   pushfd
   pushad
 
-  // Legacy playback mode only (mode 3). Primary playback runs in tasRecordCave.
+  mov dword ptr [tasState+54], 0    // clear pre-pump flag for post-pump phase
+
+  // Legacy playback mode only (mode 3).
   cmp dword ptr [tasState], 3
   jne tp_cleanup
 
@@ -1567,6 +1704,9 @@ tp_release_done:
   mov dword ptr [tasState+34], FFFFFFFF
 
 tp_cleanup:
+  // Check if we came from pre-pump (mode 2) or post-pump (mode 3)
+  cmp dword ptr [tasState+54], 1
+  je tp_pre_done
   popad
   popfd
   pop eax
