@@ -45,6 +45,46 @@ local KEY_LEFT = {
   up_lp = 0xC14B0001
 }
 
+local KEY_RIGHT = {
+  vk = 0x27,
+  scan = 0x4D,
+  game_code = 0x3B,
+  down_lp = 0x014D0001,
+  up_lp = 0xC14D0001
+}
+
+local KEY_UP = {
+  vk = 0x26,
+  scan = 0x48,
+  game_code = 0x38,
+  down_lp = 0x01480001,
+  up_lp = 0xC1480001
+}
+
+local KEY_DOWN = {
+  vk = 0x28,
+  scan = 0x50,
+  game_code = 0x39,
+  down_lp = 0x01500001,
+  up_lp = 0xC1500001
+}
+
+local KEY_JUMP = {
+  vk = 0xA2,
+  scan = 0x1D,
+  game_code = 0x28,
+  down_lp = 0x001D0001,
+  up_lp = 0xC01D0001
+}
+
+local KEY_SHIFT = {
+  vk = 0xA0,
+  scan = 0x2A,
+  game_code = 0x24,
+  down_lp = 0x002A0001,
+  up_lp = 0xC02A0001
+}
+
 local INPUT_MASK = {
   LEFT = 0x01,
   RIGHT = 0x02,
@@ -2615,6 +2655,7 @@ local function resolveContext(requirePlayer)
     frame = 0,
     hwnd = hwnd or 0,
     post = safeGetAddress("user32.PostMessageA") or 0,
+    postW = safeGetAddress("user32.PostMessageW") or 0,
     send = safeGetAddress("user32.SendMessageA") or 0,
     keybd = safeGetAddress("user32.keybd_event") or 0,
     wmDown = w32 + 0x3940,
@@ -2761,6 +2802,47 @@ local function postLeft(ctx, isDown)
     KEY_LEFT.vk,
     isDown and KEY_LEFT.down_lp or KEY_LEFT.up_lp
   )
+  return true, nil
+end
+
+local function postLeftW(ctx, isDown)
+  if ctx.postW == 0 or ctx.hwnd == 0 then return false, "postW/hwnd missing" end
+  executeCodeEx(
+    0,
+    nil,
+    ctx.postW,
+    ctx.hwnd,
+    isDown and WM_KEYDOWN or WM_KEYUP,
+    KEY_LEFT.vk,
+    isDown and KEY_LEFT.down_lp or KEY_LEFT.up_lp
+  )
+  return true, nil
+end
+
+local function postMaskW(ctx, mask, isDown)
+  if ctx.postW == 0 or ctx.hwnd == 0 then return false, "postW/hwnd missing" end
+  local m = (type(mask) == "number") and (math.floor(mask) & 0x3F) or INPUT_MASK.LEFT
+  local keyOrder = {
+    { bit = INPUT_MASK.LEFT, key = KEY_LEFT },
+    { bit = INPUT_MASK.RIGHT, key = KEY_RIGHT },
+    { bit = INPUT_MASK.UP, key = KEY_UP },
+    { bit = INPUT_MASK.DOWN, key = KEY_DOWN },
+    { bit = INPUT_MASK.JUMP, key = KEY_JUMP },
+    { bit = INPUT_MASK.SHIFT, key = KEY_SHIFT }
+  }
+  for _, it in ipairs(keyOrder) do
+    if (m & it.bit) ~= 0 then
+      executeCodeEx(
+        0,
+        nil,
+        ctx.postW,
+        ctx.hwnd,
+        isDown and WM_KEYDOWN or WM_KEYUP,
+        it.key.vk,
+        isDown and it.key.down_lp or it.key.up_lp
+      )
+    end
+  end
   return true, nil
 end
 
@@ -4132,6 +4214,39 @@ local methods = {
     end
   },
   {
+    id = "post_w_frame_window_left",
+    label = "22P. PostMessageW frame-window LEFT (JITTER PROBE)",
+    onHold = function(ctx, i)
+      if i == 0 then return postLeftW(ctx, true) end
+      return true, nil
+    end,
+    onRelease = function(ctx)
+      return postLeftW(ctx, false)
+    end
+  },
+  {
+    id = "post_w_frame_window_shift_left",
+    label = "22PShiftL. PostMessageW frame-window SHIFT+LEFT",
+    onHold = function(ctx, i)
+      if i == 0 then return postMaskW(ctx, INPUT_MASK.SHIFT | INPUT_MASK.LEFT, true) end
+      return true, nil
+    end,
+    onRelease = function(ctx)
+      return postMaskW(ctx, INPUT_MASK.SHIFT | INPUT_MASK.LEFT, false)
+    end
+  },
+  {
+    id = "post_w_frame_window_jump_left",
+    label = "22PJumpL. PostMessageW frame-window JUMP+LEFT",
+    onHold = function(ctx, i)
+      if i == 0 then return postMaskW(ctx, INPUT_MASK.JUMP | INPUT_MASK.LEFT, true) end
+      return true, nil
+    end,
+    onRelease = function(ctx)
+      return postMaskW(ctx, INPUT_MASK.JUMP | INPUT_MASK.LEFT, false)
+    end
+  },
+  {
     id = "raw_wm_full_frame_window_up",
     label = "22U. Raw-state hook FULL-WM frame-window UP",
     risky = true,
@@ -5255,6 +5370,14 @@ inputLabApi = {
     local idx = findMethodIndexById("raw_wm_full_frame_window_left")
     if not idx then
       return false, "primary method missing: raw_wm_full_frame_window_left"
+    end
+    executeMethodList({ idx })
+    return true, nil
+  end,
+  runPrimaryPostW = function()
+    local idx = findMethodIndexById("post_w_frame_window_left")
+    if not idx then
+      return false, "primary PostMessageW method missing: post_w_frame_window_left"
     end
     executeMethodList({ idx })
     return true, nil
