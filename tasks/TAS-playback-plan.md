@@ -4,6 +4,32 @@
 
 We have a working TAS **recording** system but **playback does not control the game**. This document explains why, what we tried, and the plan to fix it.
 
+## Latest Implementation Status (2026-02-23)
+
+- `tasks/input-tester.lua` supports absolute frame windows, two-run compare, and explicit range compare (`500..600`, `500..700`).
+- Restart-safe capture is in place (re-resolve replay/player pointers each run, fallback sources when symbols are stale).
+- `post_repeat` was patched to avoid posting a new keydown on the same final hold frame as keyup release.
+- Current measured behavior:
+  - `post_once`, `post_repeat`, `wm_full_repeat` all steer (baseline divergence starts around frame `503-505` in `500..600` tests).
+  - `raw_frame_window_left` remains baseline-equivalent (no steering effect in the same window).
+  - `raw_wm_frame_window_left` (method `21`) is now treated as legacy fallback; it can flip input bits but is frequently baseline-equivalent in movement.
+  - No-input baseline runs remain deterministic.
+- New candidate result (2026-02-23):
+  - `raw_wm_full_frame_window_left` (tester method `22`) steers and was deterministic in repeated `500..600` hold tests.
+  - `0..499` remained baseline-equivalent; divergence began at injected edge window (`~501-503`).
+  - Two-run compare for method `22` showed zero positional drift on compared frames in `0..499` and `500..600`.
+  - Telemetry confirms full WinMsg path usage for method `22` (`rawWmEntries/path=2/3`).
+- Port step completed in TAS implementation (2026-02-23):
+  - `tasks/TAS-caves.asm` now includes `inject_mode=2` full WinMsg playback path (method-22 style) using captured context from `HMG_Cetsup_Win32.dll+0x1830`, with fallback to direct handlers when context is unavailable.
+  - `tasks/TAS-ui.lua` now defaults playback to `inject_mode=2` and validates the WinMsg capture hook as part of cave-install detection.
+- Hook viability telemetry (new):
+  - Pump-thread injector path at `HMG_Kernel.dll+0x4EF4` is currently non-viable in active test runs (`pumpEntries=0`), so `pump_hook_wm` and `pump_frame_window_wm` do not currently provide a usable deterministic path.
+  - Active candidate method is `raw_wm_full_frame_window_left` (method `22`), which emits replay-gated edges from raw-state timing but routes through the full WinMsg handler (`Win32+0x1830`) when context is available.
+- Edge-attribution result: jitter is mixed, not a single constant offset.
+  - `post_once`: mostly keydown-side (`2/3` pairs), some keyup-side (`1/3`).
+  - `post_repeat`: mostly keyup-side (`2/3`), some keydown-side (`1/3`).
+  - `wm_full_repeat`: mostly keydown-side (`2/3`), some keyup-side (`1/3`).
+
 ## Architecture Summary
 
 - **Engine tick rate**: Fixed 100Hz (game logic). Rendering at display refresh (e.g. 165Hz).
@@ -11,6 +37,20 @@ We have a working TAS **recording** system but **playback does not control the g
 - **Supreme::Cycle** at `Supreme_Game.dll+0x13FE40` — main game update, called every tick (thiscall, ECX=Supreme*)
 - **Replay frame counter** at `replay_object+0x14` — per-race DWORD, increments at 100Hz
 - **Global tick counter** at `Supreme_Game.dll+0x1D5334` — WORD, wraps at 65535
+
+## Restart-Safe Capture Policy (Required)
+
+Pointer capture must survive process restarts and stale symbols. Policy:
+
+- Never trust old AA symbols alone (`replayCapture`, etc.) after restart.
+- Always re-resolve from module-relative addresses each run.
+- Validate captured pointers before use (`0x10000 < ptr < 0x7FFFFFFF`, readable frame field, sane range).
+- If replay/player pointer is unavailable, do **not** fail tests:
+  - Use `Supreme_Game.dll+0x1D5334` as frame source.
+  - Use `Supreme_Game.dll+0x1D5310/0x1D5314/0x1D5318` as live position source.
+- Mark source in telemetry (`player` vs `sg_global`) so drift data remains interpretable.
+
+This keeps drift instrumentation live even when replay/player pointer recovery is temporarily broken.
 
 ## Input System — Why Playback Failed
 
@@ -341,11 +381,71 @@ ret
 
 ## Current Blocker & Next Steps
 
-**The core problem**: PostMessage is the only working injection method, but its timing is
-non-deterministic when called from the code cave. We need a way to make input injection
-both functional AND frame-precise.
+**The core problem now**: integrate the already-working deterministic tester path into main TAS playback.
+The working path is tester method `22` (`raw_wm_full_frame_window_left`), which frame-gates edges and routes through full WinMsg (`Win32+0x1830`) instead of queue posting.
+
+### Latest Measured Findings (2026-02-23)
+
+- Runtime module bases remained stable in current session:
+  - `Supreme_Game.dll = 0x00CC0000`
+  - `HMG_Cetsup_Win32.dll = 0x00BF0000`
+  - `HMG_Kernel.dll = 0x00C30000`
+- `player ptr is null` failures were reproduced as a restart timing race in the Lua tester, not a hard rebase failure.
+- Tester retries context acquisition after restart and can recover replay storage fallback when `replayCapture` symbol is missing.
+- Baseline-vs-method checks in frame window `500..600`:
+  - `post_once`: diverges at ~`504`, max drift ~`3.326`.
+  - `post_repeat`: diverges at ~`504`, max drift ~`3.326`.
+  - `wm_full_repeat`: diverges at ~`503`, max drift ~`3.526`.
+  - `raw_frame_window_left`: no divergence (`firstPos=-1`, `max=0`).
+  - `raw_wm_frame_window_left` (`21`): often baseline-equivalent movement despite input-edge toggles.
+  - `raw_wm_full_frame_window_left` (`22`): diverges from baseline at the target edge window and steers.
+- Paired-run edge attribution (`3` pairs/method, compare window `500..700`):
+  - `post_once`: keydown-dominant jitter (`2/3`).
+  - `post_repeat`: keyup-dominant jitter (`2/3`).
+  - `wm_full_repeat`: keydown-dominant jitter (`2/3`).
+- Added WM handler edge telemetry in tester (`Win32+0x3940/+0x3980`) with frame stamps:
+  - Captures `down/up`, `VK`, `scan`, `lParam`, replay frame source.
+  - Confirms run-to-run variance already at handler edge for moving methods.
+  - Example pairs:
+    - `post_once`: `down 502/501`, `up 657/654`, drift onset near press (`~504-505`).
+    - `post_repeat`: `down 498/502`, `up 637/641`, mixed press/release alignment.
+    - `wm_full_repeat`: `down 501/501`, `up 628/638`, release-side jitter can dominate.
+- Conclusion: drift is caused by both press and release timing variance depending on method; it is not a simple fixed frame offset.
+- Method `22` deterministic check:
+  - `0..499`: baseline-equivalent (`firstPos=-1`, `maxDrift=0`).
+  - `500..600`: repeated-run compare stays aligned (`firstPos=-1`, `maxDrift=0` on compared frames).
+  - Full WinMsg path is confirmed by telemetry (`rawWmEntries/path=2/3`).
 
 ### Remaining Approaches to Try
+
+#### Approach H: Full-WM Frame-Gated Playback (Current Primary Candidate)
+
+Use the method `22` semantics as the main playback path:
+
+- Replay-frame gate edges (`down`/`up`) at target frames.
+- Call full WinMsg handler (`HMG_Cetsup_Win32.dll+0x1830`) with captured context (`tasMsgCap`).
+- Keep direct `3940/3980` as fallback only if full context is unavailable.
+
+Why this is now top priority:
+
+- It steers (not baseline-equivalent).
+- It has shown deterministic behavior in repeated `500..600` tests.
+- It avoids queue timing jitter from `PostMessage`.
+
+#### Approach G: State-Boundary Playback (Fallback Candidate)
+
+Inject TAS at `Supreme_Keyboard::State` (`SG+0xD0C00`) using replay-frame gating:
+
+- For target key codes, return forced state from TAS mask/window based on replay frame.
+- For all non-target keys, call original code unchanged.
+- Keep one-shot remap semantics intact for regular paths.
+
+Why this is a fallback:
+
+- Avoids WM queue timing variance entirely.
+- Avoids fragile direct handler/context issues (`Win32+3940/+3980` crash paths).
+- Operates exactly at the game’s input consumption boundary.
+- But in testing it is frequently baseline-equivalent for steering.
 
 #### Approach C-revised: Hook BEFORE Handle_OS_Messages
 Instead of hooking the message pump itself, hook at the call site that invokes
@@ -372,11 +472,12 @@ variables of the event dispatch listeners.
 
 ## Recommended Order (Updated)
 
-1. ~~Approach A~~ — FAILED (non-deterministic)
-2. ~~Approach B~~ — FAILED (crashes)
-3. **Try Approach E** (direct event dispatch call) — may work if dispatch alone is safe
-4. **Try Approach C-revised** (hook before message pump) — deterministic PostMessage
-5. **Try Approach F** (bypass input, write steering values) — most complex but most reliable
+1. **Approach H** (full-WM frame-gated path, tester method `22`) — current primary path
+2. ~~Approach A~~ — FAILED (non-deterministic queue timing)
+3. ~~Approach B~~ — FAILED (direct handler crash)
+4. **Approach G** (state-boundary path) as fallback if method `22` integration has side effects
+5. **Try Approach C-revised** (hook before message pump) if event-path replay is still required
+6. **Try Approach F** (bypass input outputs directly) if all input-path methods fail
 
 ## Pre-requisites (must be set up before playback)
 

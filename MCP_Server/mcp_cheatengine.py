@@ -136,9 +136,24 @@ class CEBridgeClient:
         finally:
             self._deadline = None
 
+    def _resolve_timeout(self, method, params):
+        timeout = SLOW_COMMAND_TIMEOUTS.get(method, DEFAULT_COMMAND_TIMEOUT)
+        if isinstance(params, dict):
+            timeout_ms = params.get("timeout_ms")
+            if timeout_ms is not None:
+                try:
+                    timeout_seconds = float(timeout_ms) / 1000.0
+                    if timeout_seconds > 0:
+                        timeout_seconds = max(0.1, min(timeout_seconds, 300.0))
+                        # Keep client timeout slightly above bridge-side timeout.
+                        timeout = max(timeout, timeout_seconds + 2.0)
+                except (TypeError, ValueError):
+                    pass
+        return timeout
+
     def send_command(self, method, params=None):
         """Send JSON-RPC command to CE via openLuaServer's executeCommand."""
-        timeout = SLOW_COMMAND_TIMEOUTS.get(method, DEFAULT_COMMAND_TIMEOUT)
+        timeout = self._resolve_timeout(method, params)
 
         with self._lock:
             max_retries = 2
@@ -444,9 +459,12 @@ def poll_dbvm_watch(address: str, max_results: int = 1000) -> str:
 # --- SCRIPTING & CONTROL ---
 
 @mcp.tool()
-def evaluate_lua(code: str) -> str:
-    """Execute arbitrary Lua code in Cheat Engine."""
-    return format_result(ce_client.send_command("evaluate_lua", {"code": code}))
+def evaluate_lua(code: str, timeout_ms: int = None) -> str:
+    """Execute arbitrary Lua code in Cheat Engine. Optional timeout_ms overrides default timeout."""
+    params = {"code": code}
+    if timeout_ms is not None:
+        params["timeout_ms"] = timeout_ms
+    return format_result(ce_client.send_command("evaluate_lua", params))
 
 @mcp.tool()
 def auto_assemble(script: str) -> str:

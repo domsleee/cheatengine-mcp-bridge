@@ -2138,6 +2138,8 @@ local commandHandlers = {
 -- ============================================================================
 
 local COMMAND_TIMEOUT = 10  -- seconds; debug.sethook kills runaway Lua code
+local COMMAND_TIMEOUT_MIN = 0.1
+local COMMAND_TIMEOUT_MAX = 300.0
 
 function executeCommand(jsonRequest)
     local ok, request = pcall(json.decode, jsonRequest)
@@ -2154,10 +2156,19 @@ function executeCommand(jsonRequest)
         return json.encode({ jsonrpc = "2.0", error = { code = -32601, message = "Method not found: " .. tostring(method) }, id = id })
     end
 
+    local commandTimeout = COMMAND_TIMEOUT
+    local timeoutMs = tonumber(params.timeout_ms)
+    if timeoutMs and timeoutMs > 0 then
+        local t = timeoutMs / 1000.0
+        if t < COMMAND_TIMEOUT_MIN then t = COMMAND_TIMEOUT_MIN end
+        if t > COMMAND_TIMEOUT_MAX then t = COMMAND_TIMEOUT_MAX end
+        commandTimeout = t
+    end
+
     local startTime = os.clock()
     debug.sethook(function()
-        if os.clock() - startTime > COMMAND_TIMEOUT then
-            error("Command '" .. tostring(method) .. "' timed out after " .. COMMAND_TIMEOUT .. "s")
+        if os.clock() - startTime > commandTimeout then
+            error("Command '" .. tostring(method) .. "' timed out after " .. commandTimeout .. "s")
         end
     end, "", 500000)
 
