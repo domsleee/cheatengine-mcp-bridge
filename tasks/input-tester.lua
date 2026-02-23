@@ -292,6 +292,57 @@ local function decodeNearJmpTarget(addr)
   return addr + 5 + rel
 end
 
+local externalTasMsgCapAddr = 0
+
+local function resolveTasMsgCapAddrFromHookEntry(entry)
+  local cave = decodeNearJmpTarget(entry)
+  if type(cave) ~= "number" or cave == 0 then
+    return 0
+  end
+  -- Expect: mov [imm32], ecx  => 89 0D xx xx xx xx
+  local b0 = readBytes(cave + 0, 1) or 0
+  local b1 = readBytes(cave + 1, 1) or 0
+  if b0 ~= 0x89 or b1 ~= 0x0D then
+    return 0
+  end
+  local cap = readInteger(cave + 2) or 0
+  if not isLikelyPtr(cap) then
+    return 0
+  end
+  if readInteger(cap) == nil then
+    return 0
+  end
+  return cap
+end
+
+local function resolveTasMsgCapAddr()
+  local cap = safeGetAddress("tasMsgCap")
+  if cap and cap ~= 0 then
+    externalTasMsgCapAddr = cap
+    return cap
+  end
+  if externalTasMsgCapAddr and externalTasMsgCapAddr ~= 0 then
+    if readInteger(externalTasMsgCapAddr) ~= nil then
+      return externalTasMsgCapAddr
+    end
+  end
+  local w32 = safeGetAddress("HMG_Cetsup_Win32.dll")
+  if not w32 or w32 == 0 then
+    return 0
+  end
+  local entry = w32 + 0x1830
+  local b0 = readBytes(entry, 1) or 0
+  if b0 ~= 0xE9 then
+    return 0
+  end
+  local derived = resolveTasMsgCapAddrFromHookEntry(entry)
+  if derived ~= 0 then
+    externalTasMsgCapAddr = derived
+    return derived
+  end
+  return 0
+end
+
 local function looksLikeStaleRawStateCave(cave)
   if type(cave) ~= "number" or cave == 0 then return false end
   local b0 = readBytes(cave + 0, 1) or 0
@@ -1235,10 +1286,15 @@ ensureWinMsgHook = function()
 
   local entry = w32 + 0x1830
   local b0 = readBytes(entry, 1) or 0
-  local cap = safeGetAddress("tasMsgCap")
+  local cap = resolveTasMsgCapAddr()
 
   if b0 == 0xE9 then
     if cap and cap ~= 0 then
+      return true, nil
+    end
+    local derived = resolveTasMsgCapAddrFromHookEntry(entry)
+    if derived ~= 0 then
+      externalTasMsgCapAddr = derived
       return true, nil
     end
     return false, "Win32+1830 already hooked by another script"
@@ -1286,7 +1342,7 @@ tasMsgCapCave:
     return false, tostring(err)
   end
 
-  cap = safeGetAddress("tasMsgCap")
+  cap = resolveTasMsgCapAddr()
   if not cap or cap == 0 then
     return false, "tasMsgCap unresolved"
   end
@@ -2731,40 +2787,69 @@ local function sendF5(ctx)
   return false, "failed to send F5"
 end
 
+local function sendF5Keybd(ctx)
+  if not ctx or not ctx.keybd or ctx.keybd == 0 then
+    return false, "keybd_event unresolved"
+  end
+  -- keybd_event(VK_F5, scan=0x3F, flags, extraInfo)
+  executeCodeEx(0, nil, ctx.keybd, 0x74, 0x3F, 0, 0)
+  sleep(20)
+  executeCodeEx(0, nil, ctx.keybd, 0x74, 0x3F, 2, 0)
+  return true, nil
+end
+
 local function waitForRestart(ctx)
   local oldReplay = ctx.replay
   local oldPlayer = ctx.player
   local oldFrame = readFrameCounter(ctx)
   local lastFrame = oldFrame
-
-  local ok, err = sendF5(ctx)
-  if not ok then return false, err end
-
-  local deadline = nowSec() + RESTART_TIMEOUT_SEC
-  while nowSec() < deadline do
-    if stopRequested then return false, "stopped" end
-    if processMessages then processMessages() end
-    local nowCtx = select(1, resolveContext(false))
-    if type(nowCtx) == "table" then
-      local rp = nowCtx.replay or 0
-      local fr = readFrameCounter(nowCtx)
-      lastFrame = fr
-      local pp = nowCtx.player or 0
-      if rp ~= 0 then
-        if (rp ~= oldReplay) or (fr < oldFrame) then
-          return true, nil
-        end
-      else
-        -- Fallback mode (no replay ptr): detect player change, else time-based settle
-        if pp ~= 0 and oldPlayer ~= 0 and pp ~= oldPlayer then
-          return true, nil
-        end
-        if (nowSec() + 0.001) > (deadline - (RESTART_TIMEOUT_SEC - 1.5)) then
-          return true, nil
+  local function waitRestartWindow(timeoutSec)
+    local deadline = nowSec() + timeoutSec
+    while nowSec() < deadline do
+      if stopRequested then return false, "stopped" end
+      if processMessages then processMessages() end
+      local nowCtx = select(1, resolveContext(false))
+      if type(nowCtx) == "table" then
+        local rp = nowCtx.replay or 0
+        local fr = readFrameCounter(nowCtx)
+        lastFrame = fr
+        local pp = nowCtx.player or 0
+        if rp ~= 0 then
+          if (rp ~= oldReplay) or (fr < oldFrame) then
+            return true, nil
+          end
+        else
+          -- Fallback mode (no replay ptr): detect player change, else time-based settle
+          if pp ~= 0 and oldPlayer ~= 0 and pp ~= oldPlayer then
+            return true, nil
+          end
+          if (nowSec() + 0.001) > (deadline - (timeoutSec - 1.5)) then
+            return true, nil
+          end
         end
       end
+      sleep(10)
     end
-    sleep(10)
+    return false, nil
+  end
+
+  local ok, err = sendF5(ctx)
+  if ok then
+    local done, derr = waitRestartWindow(RESTART_TIMEOUT_SEC)
+    if done then return true, nil end
+    if derr == "stopped" then return false, derr end
+  end
+
+  -- Fallback: send an actual keybd_event F5 if message-based restart did not trigger.
+  local okKb = select(1, sendF5Keybd(ctx))
+  if okKb then
+    local done2, derr2 = waitRestartWindow(RESTART_TIMEOUT_SEC)
+    if done2 then return true, nil end
+    if derr2 == "stopped" then return false, derr2 end
+  end
+
+  if not ok and not okKb then
+    return false, tostring(err or "failed to send F5")
   end
   return false, string.format("restart timeout (oldFrame=%d lastFrame=%d oldReplay=0x%X)", oldFrame or -1, lastFrame or -1, oldReplay or 0)
 end
@@ -3117,6 +3202,48 @@ local function writeInputLogShifted(tasState, srcLog, count, shift)
   end
 end
 
+local function buildEdgeShiftedLog(srcLog, count, downShift, upShift)
+  local ds = (type(downShift) == "number") and math.floor(downShift) or 0
+  local us = (type(upShift) == "number") and math.floor(upShift) or 0
+  local setAt = {}
+  local clrAt = {}
+  local prev = 0
+  for i = 0, count - 1 do
+    local cur = (srcLog[i + 1] or 0) & 0x3F
+    local changed = (prev ~ cur) & 0x3F
+    local downs = changed & cur
+    local ups = changed & prev
+    if downs ~= 0 then
+      local t = i + ds
+      if t < 0 then t = 0 end
+      if t >= count then t = count - 1 end
+      setAt[t] = ((setAt[t] or 0) | downs) & 0x3F
+    end
+    if ups ~= 0 then
+      local t = i + us
+      if t < 0 then t = 0 end
+      if t >= count then t = count - 1 end
+      clrAt[t] = ((clrAt[t] or 0) | ups) & 0x3F
+    end
+    prev = cur
+  end
+
+  local out = {}
+  local m = 0
+  for i = 0, count - 1 do
+    local c = clrAt[i] or 0
+    local s = setAt[i] or 0
+    if c ~= 0 then
+      m = m & (~c)
+    end
+    if s ~= 0 then
+      m = m | s
+    end
+    out[i + 1] = m & 0x3F
+  end
+  return out
+end
+
 local function sendLeft(ctx, isDown)
   if ctx.send == 0 or ctx.hwnd == 0 then return false, "send/hwnd missing" end
   executeCodeEx(
@@ -3228,7 +3355,7 @@ local function wmFullMsgLeft(ctx, isDown)
   if not okHook then
     return false, tostring(errHook)
   end
-  local cap = safeGetAddress("tasMsgCap")
+  local cap = resolveTasMsgCapAddr()
   if not cap or cap == 0 then
     return false, "tasMsgCap unresolved"
   end
@@ -3996,7 +4123,7 @@ local function setupRawWmFullFrameWindowMask(mask, targetStartFrame, targetEndFr
   if not okCap then
     return false, "winmsg cap hook failed: " .. tostring(errCap)
   end
-  local capAddr = safeGetAddress("tasMsgCap") or 0
+  local capAddr = resolveTasMsgCapAddr()
   local ok, err, storageAddr, storageSource = setRawWmFrameWindow(
     targetStartFrame,
     targetEndFrame,
@@ -5806,7 +5933,7 @@ inputLabApi = {
       }
     }
   end,
-  run22PRecordPlayMulti = function(startFrame, endFrame, epsilon, progressFn, playbackShift)
+  run22PRecordPlayMulti = function(startFrame, endFrame, epsilon, progressFn, playbackShift, playbackMode, downEdgeShift, upEdgeShift)
     local function note(msg)
       if type(progressFn) == "function" then
         pcall(progressFn, msg)
@@ -5861,6 +5988,8 @@ inputLabApi = {
     writeInteger(tasState + 0x44, -1)
     writeInteger(tasState + 0x48, 0)
     writeInteger(tasState + 0x4C, 0)
+    writeInteger(tasState + 0x5C, 0) -- record source: game key buffer
+    writeInteger(tasState + 0x60, 0) -- wm live mask reset
     fastZeroRegion(tasState + 0x100, 40000)
     fastZeroRegion(tasCoords, 40000 * 12)
     fastZeroRegion(tasPlayCoords, 40000 * 12)
@@ -5875,25 +6004,32 @@ inputLabApi = {
     local endRecordFrame = eFrame + settle
     local prevMask = 0
     local guard = 0
-    while frame < endRecordFrame do
+    while true do
       guard = guard + 1
-      if guard > 20000 then break end
+      if guard > 30000 then break end
       local nf, ferr = waitNextFrameStrict(ctx, frame, FRAME_WAIT_TIMEOUT_SEC)
       if not nf then
         writeInteger(tasState + 0x00, 0)
         return false, "record frame wait failed: " .. tostring(ferr)
       end
       frame = nf
+
       local desired = 0
       if frame >= sFrame and frame <= eFrame then
         desired = computePostWMultiMask(frame - sFrame, holdFrames)
       end
-      local okStep, errStep = emitMaskTransitionW(ctx, prevMask, desired)
-      if not okStep then
-        writeInteger(tasState + 0x00, 0)
-        return false, "record inject failed: " .. tostring(errStep)
+      if desired ~= prevMask then
+        local okStep, errStep = emitMaskTransitionW(ctx, prevMask, desired)
+        if not okStep then
+          writeInteger(tasState + 0x00, 0)
+          return false, "record inject failed: " .. tostring(errStep)
+        end
+        prevMask = desired
       end
-      prevMask = desired
+
+      if frame >= endRecordFrame then
+        break
+      end
     end
     emitMaskTransitionW(ctx, prevMask, 0)
     writeInteger(tasState + 0x00, 0) -- STOP
@@ -5933,22 +6069,50 @@ inputLabApi = {
     end
 
     local shift = (type(playbackShift) == "number") and math.floor(playbackShift) or 0
+    local dShift = (type(downEdgeShift) == "number") and math.floor(downEdgeShift) or 0
+    local uShift = (type(upEdgeShift) == "number") and math.floor(upEdgeShift) or 0
     local originalLog = snapshotInputLog(tasState, count)
-    if shift ~= 0 then
-      writeInputLogShifted(tasState, originalLog, count, shift)
-      note(string.format("Applied playback input shift=%d (for offset diagnosis)", shift))
+    local playbackLog = originalLog
+    if dShift ~= 0 or uShift ~= 0 then
+      playbackLog = buildEdgeShiftedLog(playbackLog, count, dShift, uShift)
+      note(string.format("Applied edge shifts down=%d up=%d", dShift, uShift))
     end
+    if shift ~= 0 then
+      local tmp = playbackLog
+      playbackLog = {}
+      for i = 0, count - 1 do
+        local srcIdx = i + shift
+        local v = 0
+        if srcIdx >= 0 and srcIdx < count then
+          v = tmp[srcIdx + 1] or 0
+        end
+        playbackLog[i + 1] = v & 0x3F
+      end
+      note(string.format("Applied global playback shift=%d", shift))
+    end
+    if playbackLog ~= originalLog then
+      for i = 0, count - 1 do
+        writeBytes(tasState + 0x100 + i, playbackLog[i + 1] or 0)
+      end
+    end
+
+    local mode = (type(playbackMode) == "number") and math.floor(playbackMode) or 2
+    if mode ~= 1 and mode ~= 2 then mode = 2 end
 
     -- Start playback of recorded TAS log.
     note("Phase 2/2 PLAYBACK: restarting and replaying recorded log")
     writeInteger(tasState + 0x0C, 0)
     writeInteger(tasState + 0x18, 0)
-    writeInteger(tasState + 0x30, 2)
+    writeInteger(tasState + 0x30, mode)
+    if mode == 1 then
+      writeInteger(tasState + 0x14, ctx.postW or ctx.post or 0)
+    end
     writeInteger(tasState + 0x34, -1)
     writeInteger(tasState + 0x38, -1)
     writeInteger(tasState + 0x3C, -1)
     writeInteger(tasState + 0x40, -1)
     writeInteger(tasState + 0x44, -1)
+    writeInteger(tasState + 0x5C, 1) -- playback reads input[index] for edge-accurate logs
 
     local okP, errP = waitForRestart(ctx)
     if not okP then return false, "play restart failed: " .. tostring(errP) end
@@ -5973,7 +6137,8 @@ inputLabApi = {
       end
       local idx = readInteger(tasState + 0x0C) or -1
       if idx >= 0 and idx < count then
-        observedPlaybackMaskByIndex[idx] = readInputMaskFromBuffer(ctx)
+        local observed = readInputMaskFromBuffer(ctx) & 0x03
+        observedPlaybackMaskByIndex[idx] = observed
       end
       local nf = select(1, waitNextFrameStrict(ctx, fr, FRAME_WAIT_TIMEOUT_SEC))
       if not nf then break end
@@ -5987,7 +6152,7 @@ inputLabApi = {
       local obs = observedPlaybackMaskByIndex[i]
       if type(obs) == "number" then
         observedSamples = observedSamples + 1
-        local rec = readRecordedMaskAtIndex(tasState, i)
+        local rec = (readRecordedMaskAtIndex(tasState, i) or 0) & 0x03
         if obs ~= rec then
           observedVsRecordedMismatches = observedVsRecordedMismatches + 1
           if firstObservedRecordedMismatch < 0 then
@@ -6097,6 +6262,9 @@ inputLabApi = {
       endFrame = eFrame,
       recorded = count,
       playbackShift = shift,
+      downEdgeShift = dShift,
+      upEdgeShift = uShift,
+      playbackMode = mode,
       recordStartFrame = recStartFrame,
       result = cmp,
       expectedVsRecordedMismatches = expectedVsRecordedMismatches,
@@ -6110,10 +6278,13 @@ inputLabApi = {
       driftEdgeAttribution = driftEdgeAttribution,
       turnTiming = turnTiming,
       summary = string.format(
-        "recorded=%d recStart=%d shift=%d firstMove=%d firstInput=%d transitions=%d firstDrift=%d maxDrift=%.9f at=%d compared=%d recMis=%d(obsFirst=%d) playMis=%d(playFirst=%d samples=%d) nearEdge=%s@%d d=%d",
+        "recorded=%d recStart=%d mode=%d shift=%d ds/us=%d/%d firstMove=%d firstInput=%d transitions=%d firstDrift=%d maxDrift=%.9f at=%d compared=%d recMis=%d(obsFirst=%d) playMis=%d(playFirst=%d samples=%d) nearEdge=%s@%d d=%d",
         cmp.count or 0,
         recStartFrame or 0,
+        mode,
         shift,
+        dShift,
+        uShift,
         cmp.firstMove or -1,
         cmp.firstInput or -1,
         cmp.transitions or 0,
@@ -6391,7 +6562,7 @@ inputLabApi = {
     if not okCap then
       return false, "winmsg cap hook failed: " .. tostring(errCap)
     end
-    local capAddr = safeGetAddress("tasMsgCap") or 0
+    local capAddr = resolveTasMsgCapAddr()
     local maskValue = (type(mask) == "number") and (math.floor(mask) & 0x3F) or INPUT_MASK.LEFT
     return setRawWmFrameWindow(startFrame, endFrame, replayStorageAddr, 2, capAddr, maskValue)
   end,

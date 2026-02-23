@@ -47,6 +47,11 @@
 //   +0x48 DWORD anchor_z_bits     (FFFFFFFF=self-capture mode; 0=disabled; other=captured anchor Z)
 //   +0x4C DWORD rec_first_move   (recording frame index where movement first occurs; set by Lua)
 //   +0x50 DWORD debug_mask
+//   +0x5C DWORD rec_input_source   (0=buffer sample, 1=WM live-mask, 2=WM edge-events)
+//   +0x60 DWORD rec_wm_live_mask   (updated in WinMsg hook, low 6 bits)
+//   +0x64 DWORD rec_event_count
+//   +0x68 DWORD play_event_pos
+//   +0xA000 rec_event_log (4 bytes/event: WORD offset, BYTE bit, BYTE isDown)
 //   +0x100 input log (1 byte/frame)
 //
 // Input bitmask:
@@ -61,7 +66,7 @@
 //   frame * 12 bytes: float X(player+0xF8), Y(+0xFC), Z(+0x100)
 // ============================================================================
 
-define(TAS_CAVE_VERSION, $26022324)
+define(TAS_CAVE_VERSION, $26022326)
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
@@ -106,6 +111,23 @@ registersymbol(tasMsgCap)
 alloc(tasMsgCapCave, 512, HMG_Cetsup_Win32.dll+1830)
 registersymbol(tasMsgCapCave)
 label(tmcReturn)
+label(tmcWmDone)
+label(tmcWmCheckVk)
+label(tmcWmHaveBit)
+label(tmcWmKeyUp)
+label(tmcWmMsgDown)
+label(tmcWmMsgUp)
+label(tmcWmApplyDown)
+label(tmcWmAppendEvent)
+label(tmcWmAppendStore)
+label(tmcWmAppendIsDown)
+label(tmcVkRight)
+label(tmcVkUp)
+label(tmcVkDown)
+label(tmcVkCtrl)
+label(tmcVkShift)
+label(tmcWmSetShift)
+label(tmcWmBitDone)
 
 HMG_Cetsup_Win32.dll+1830:
   jmp tasMsgCapCave
@@ -133,6 +155,117 @@ tasMsgCapCave:
   mov [tasMsgCap+14], eax
   mov eax, [esp+18]
   mov [tasMsgCap+18], eax
+
+  // Optional recorder source: update live 6-bit mask directly from WM edges.
+  // rec_input_source: 1=live-mask, 2=live-mask + edge-event log.
+  cmp dword ptr [tasState], 1
+  jne tmcWmDone
+  cmp dword ptr [tasState+5C], 1
+  jb tmcWmDone
+  mov eax, [esp+04]                 // uMsg
+  cmp eax, 100                      // WM_KEYDOWN
+  je tmcWmMsgDown
+  cmp eax, 104                      // WM_SYSKEYDOWN
+  je tmcWmMsgDown
+  cmp eax, 101                      // WM_KEYUP
+  je tmcWmMsgUp
+  cmp eax, 105                      // WM_SYSKEYUP
+  je tmcWmMsgUp
+  jmp tmcWmDone
+tmcWmMsgDown:
+  mov eax, 1                        // isDown
+  jmp tmcWmCheckVk
+tmcWmMsgUp:
+  xor eax, eax                      // isDown=0
+tmcWmCheckVk:
+  xor edx, edx
+  mov ecx, [esp+08]                 // VK
+  cmp ecx, 25
+  jne tmcVkRight
+  mov edx, 01
+tmcVkRight:
+  cmp ecx, 27
+  jne tmcVkUp
+  mov edx, 02
+tmcVkUp:
+  cmp ecx, 26
+  jne tmcVkDown
+  mov edx, 04
+tmcVkDown:
+  cmp ecx, 28
+  jne tmcVkCtrl
+  mov edx, 08
+tmcVkCtrl:
+  cmp ecx, 11                       // CTRL
+  je tmcWmHaveBit
+  cmp ecx, 0A2                      // LCTRL
+  jne tmcVkShift
+tmcWmHaveBit:
+  or edx, 10
+tmcVkShift:
+  cmp ecx, 10                       // SHIFT
+  je tmcWmSetShift
+  cmp ecx, 0A0                      // LSHIFT
+  jne tmcWmBitDone
+tmcWmSetShift:
+  or edx, 20
+tmcWmBitDone:
+  test edx, edx
+  jz tmcWmDone
+
+  // Apply to live mask first.
+  mov ecx, [tasState+60]
+  test eax, eax
+  jnz tmcWmApplyDown
+tmcWmKeyUp:
+  not edx
+  and ecx, edx
+  not edx                           // restore bit value
+  mov [tasState+60], ecx
+  jmp tmcWmAppendEvent
+tmcWmApplyDown:
+  or ecx, edx
+  mov [tasState+60], ecx
+  jmp tmcWmAppendEvent
+
+tmcWmAppendEvent:
+  // rec_input_source == 2: append ordered edge event (offset,bit,isDown)
+  cmp dword ptr [tasState+5C], 2
+  jne tmcWmDone
+  mov ecx, [replayCapture]
+  test ecx, ecx
+  je tmcWmDone
+  mov ecx, [ecx+14]                 // replay frame
+  cmp dword ptr [tasState+04], FFFFFFFF
+  jne tmcWmAppendStore
+  mov [tasState+04], ecx            // latch start if needed
+tmcWmAppendStore:
+  sub ecx, [tasState+04]            // offset
+  cmp ecx, 9C40
+  jae tmcWmDone
+  mov [tasState+6C], ecx            // save offset temp
+  mov ecx, [tasState+64]            // event count
+  cmp ecx, 1800                     // 6144 events max (fits +0xA000..)
+  jae tmcWmDone
+  lea ecx, [ecx*4]
+  add ecx, tasState
+  add ecx, A000
+  mov ax, word ptr [tasState+6C]
+  mov word ptr [ecx], ax
+  mov byte ptr [ecx+2], dl
+  mov eax, [esp+04]                 // uMsg
+  cmp eax, 100
+  je tmcWmAppendIsDown
+  cmp eax, 104
+  je tmcWmAppendIsDown
+  mov byte ptr [ecx+3], 00
+  jmp tmcWmDone
+tmcWmAppendIsDown:
+  mov byte ptr [ecx+3], 01
+  inc dword ptr [tasState+64]
+tmcWmDone:
+  // Restore original `this` before replaying overwritten prologue bytes.
+  mov ecx, [tasMsgCap]
 
   push esi
   mov esi, ecx
@@ -189,11 +322,14 @@ label(tr_pr_jump)
 label(tr_pr_shift)
 label(tr_pr_done)
 label(tr_rec_skip_coords)
+label(tr_rec_from_buffer)
+label(tr_rec_have_mask)
 label(tr_play_skip_coords)
 label(tr_play_latch_now)
 label(tr_play_check_move)
 label(tr_play_latch_done)
 label(tr_play_frame0)
+label(tr_play_frame_cur)
 label(tr_play_have_mask)
 label(tr_done)
 label(tr_return)
@@ -267,11 +403,17 @@ tr_play_latch_done:
   jae tr_play_done_release
 
   // Desired mask for this frame.
-  // 1-frame delay: read input[index-1] to match pump→cycle timing.
+  // Legacy buffer-sampled recordings use input[index-1].
+  // WM-sourced recordings (rec_input_source=1) use input[index].
   mov [tasState+0C], eax            // expose playback index for UI
+  cmp dword ptr [tasState+5C], 1
+  je tr_play_frame_cur
   test eax, eax
   jz tr_play_frame0
   movzx esi, byte ptr [tasState+FF+eax]   // input[index-1]
+  jmp tr_play_have_mask
+tr_play_frame_cur:
+  movzx esi, byte ptr [tasState+100+eax]  // input[index]
   jmp tr_play_have_mask
 tr_play_frame0:
   xor esi, esi
@@ -715,6 +857,13 @@ tr_play_done_finalize:
   jmp tr_done
 
 tr_rec_mode:
+  cmp dword ptr [tasState+5C], 1
+  jne tr_rec_from_buffer
+  mov edx, [tasState+60]
+  and edx, 3F
+  jmp tr_rec_have_mask
+
+tr_rec_from_buffer:
   // key buffer chain: [[[SG+0x1D5450]+0x530]+0x30]
   mov ecx, [Supreme_Game.dll+1D5450]
   test ecx, ecx
@@ -762,6 +911,7 @@ tr_rec_mode:
   or dl, 20
 @@:
 
+tr_rec_have_mask:
   mov [tasState+50], edx
 
   // Latch record-start frame on first processed recording tick.

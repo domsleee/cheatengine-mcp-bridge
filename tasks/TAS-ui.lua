@@ -57,7 +57,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022323
+local TAS_CAVE_VERSION = 0x26022326
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -195,11 +195,18 @@ local function installCavesFromFile()
   return true
 end
 
--- Skip install if correct version already loaded
+-- Install/upgrade caves when version mismatches
 local existingVer = safeAddr("tasCaveVersion")
 if existingVer and existingVer ~= 0 then
   local ver = readInteger(existingVer) or 0
-  print(string.format("TAS caves already installed (version 0x%08X), skipping install", ver))
+  if ver == TAS_CAVE_VERSION then
+    print(string.format("TAS caves already installed (version 0x%08X), skipping install", ver))
+  else
+    print(string.format("TAS cave version mismatch (have 0x%08X need 0x%08X), reinstalling", ver, TAS_CAVE_VERSION))
+    if not installCavesFromFile() then
+      error("TAS cave install failed")
+    end
+  end
 else
   if not installCavesFromFile() then
     error("TAS cave install failed")
@@ -226,6 +233,8 @@ writeInteger(tasState + 0x40, -1)  -- last_rec_offset dedup guard
 writeInteger(tasState + 0x44, -1)  -- last_play_index dedup guard
 writeInteger(tasState + 0x48, 0)   -- anchor_z_bits (movement detection)
 writeInteger(tasState + 0x4C, 0)   -- rec_first_move
+writeInteger(tasState + 0x5C, 0)   -- rec_input_source: 0=buffer sample (safe default)
+writeInteger(tasState + 0x60, 0)   -- rec_wm_live_mask
 local tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
 local function getReplayPtr()
@@ -453,6 +462,8 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x48, 0)  -- anchor_z_bits (cleared for recording)
   writeInteger(tasState + 0x4C, 0)  -- rec_first_move (cleared for recording)
   writeInteger(tasState + 0x50, 0)  -- debug
+  writeInteger(tasState + 0x5C, 0)  -- rec_input_source: buffer sample (safe default)
+  writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
 
   releaseAllKeys()
   waitForRestart(function(_frame)
@@ -466,6 +477,7 @@ btnStop.OnClick = function()
   writeInteger(tasState + 0x00, 0)  -- mode = OFF
   writeInteger(tasState + 0x18, 0)  -- prev mask
   writeInteger(tasState + 0x34, -1) -- frame gate reset
+  writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
   lblStatus.Caption = "Status: STOPPED"
 end
 
@@ -492,6 +504,8 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0x3C, -1) -- play_coords_index pending publish
   writeInteger(tasState + 0x40, -1) -- last_rec_offset dedup guard
   writeInteger(tasState + 0x44, -1) -- last_play_index dedup guard
+  writeInteger(tasState + 0x5C, 0)  -- keep safe recording source
+  writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
 
   -- Movement-detection alignment: find first frame where Z changes in recording
   local recFirstMove = -1
