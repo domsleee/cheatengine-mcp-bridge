@@ -5988,7 +5988,7 @@ inputLabApi = {
     writeInteger(tasState + 0x44, -1)
     writeInteger(tasState + 0x48, 0)
     writeInteger(tasState + 0x4C, 0)
-    writeInteger(tasState + 0x5C, 0) -- record source: game key buffer
+    writeInteger(tasState + 0x5C, 1) -- record source: WM live-mask (game-accepted edges)
     writeInteger(tasState + 0x60, 0) -- wm live mask reset
     fastZeroRegion(tasState + 0x100, 40000)
     fastZeroRegion(tasCoords, 40000 * 12)
