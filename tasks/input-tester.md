@@ -20,6 +20,7 @@ Define reproducible TAS validation cases for multi-key input stability and drift
 Related PostMessageW combo probes:
 - `post_w_frame_window_shift_left` (`22PShiftL`)
 - `post_w_frame_window_jump_left` (`22PJumpL`)
+- `post_w_frame_window_multi_lr` (`22PMulti`) — scripted multi-transition `LEFT -> neutral -> RIGHT -> neutral` in one window
 
 ## 22P Procedure (Record -> Play -> Verify)
 
@@ -45,6 +46,19 @@ Run the same `22P` recording/playback at least 3 times on identical setup:
 - Compare drift onset around first input edges
 
 If onset frame moves between runs, classify as queue-timing jitter.
+
+## Fast Diagnostic (recommended)
+
+Use tester API helper:
+- `inputLabApi.run22PDiagnostic(startFrame, endFrame, epsilon)`
+
+It runs:
+1. `22` deterministic control (`raw_wm_full_frame_window_left`)
+2. `22PMulti` jitter stress (`post_w_frame_window_multi_lr`)
+
+Example expectation:
+- `22`: `firstPos=-1`, `maxDrift=0`
+- `22PMulti`: non-zero drift and/or non-stable edge frames
 
 ## Why Keep 22P
 

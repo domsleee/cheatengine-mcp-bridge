@@ -2846,6 +2846,277 @@ local function postMaskW(ctx, mask, isDown)
   return true, nil
 end
 
+local function emitMaskTransitionW(ctx, prevMask, desiredMask)
+  local prev = (type(prevMask) == "number") and (math.floor(prevMask) & 0x3F) or 0
+  local desired = (type(desiredMask) == "number") and (math.floor(desiredMask) & 0x3F) or 0
+  local changed = (prev ~ desired) & 0x3F
+  if changed == 0 then
+    return true, nil
+  end
+  local keyOrder = {
+    { bit = INPUT_MASK.LEFT, key = KEY_LEFT },
+    { bit = INPUT_MASK.RIGHT, key = KEY_RIGHT },
+    { bit = INPUT_MASK.UP, key = KEY_UP },
+    { bit = INPUT_MASK.DOWN, key = KEY_DOWN },
+    { bit = INPUT_MASK.JUMP, key = KEY_JUMP },
+    { bit = INPUT_MASK.SHIFT, key = KEY_SHIFT }
+  }
+  -- Release edges first, then press edges. This keeps deterministic ordering.
+  for _, it in ipairs(keyOrder) do
+    if (changed & it.bit) ~= 0 and (desired & it.bit) == 0 then
+      executeCodeEx(0, nil, ctx.postW, ctx.hwnd, WM_KEYUP, it.key.vk, it.key.up_lp)
+    end
+  end
+  for _, it in ipairs(keyOrder) do
+    if (changed & it.bit) ~= 0 and (desired & it.bit) ~= 0 then
+      executeCodeEx(0, nil, ctx.postW, ctx.hwnd, WM_KEYDOWN, it.key.vk, it.key.down_lp)
+    end
+  end
+  return true, nil
+end
+
+local postWScriptPrevMask = 0
+
+local function computePostWMultiMask(i, holdFramesToRun)
+  local total = (type(holdFramesToRun) == "number" and holdFramesToRun > 0) and holdFramesToRun or HOLD_FRAMES
+  if total < 4 then
+    return 0
+  end
+  -- Four phases in one window:
+  --   30% LEFT, 20% neutral, 30% RIGHT, 20% neutral
+  local p1 = math.floor(total * 0.30)
+  local p2 = p1 + math.floor(total * 0.20)
+  local p3 = p2 + math.floor(total * 0.30)
+  if i < p1 then
+    return INPUT_MASK.LEFT
+  end
+  if i < p2 then
+    return 0
+  end
+  if i < p3 then
+    return INPUT_MASK.RIGHT
+  end
+  return 0
+end
+
+local function fastZeroRegion(addr, size)
+  if type(addr) ~= "number" or addr == 0 or type(size) ~= "number" or size <= 0 then
+    return
+  end
+  local chunk = {}
+  for i = 1, 256 do chunk[i] = 0 end
+  local pos = 0
+  while pos < size do
+    local n = math.min(256, size - pos)
+    if n == 256 then
+      writeBytes(addr + pos, chunk)
+    else
+      local tail = {}
+      for i = 1, n do tail[i] = 0 end
+      writeBytes(addr + pos, tail)
+    end
+    pos = pos + n
+  end
+end
+
+local function resolveTasRecordPlaybackSymbols()
+  local tasState = safeGetAddress("tasState") or 0
+  local tasCoords = safeGetAddress("tasCoords") or 0
+  local tasPlayCoords = safeGetAddress("tasPlayCoords") or 0
+  if tasState == 0 or tasCoords == 0 or tasPlayCoords == 0 then
+    return nil, "tasState/tasCoords/tasPlayCoords unresolved (load TAS-ui.lua first)"
+  end
+  return {
+    tasState = tasState,
+    tasCoords = tasCoords,
+    tasPlayCoords = tasPlayCoords
+  }, nil
+end
+
+local function computeRecFirstMove(tasCoords, count)
+  if count <= 1 then return -1 end
+  local z0 = readInteger(tasCoords + 8) or 0
+  for i = 1, count - 1 do
+    local zi = readInteger(tasCoords + i * 12 + 8) or 0
+    if zi ~= z0 then
+      return i
+    end
+  end
+  return -1
+end
+
+local function compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, count, epsilon)
+  local eps = (type(epsilon) == "number") and epsilon or 0.0001
+  local firstMove = readInteger(tasState + 0x4C) or -1
+  local fm = math.max(0, firstMove)
+  local out = {
+    count = count,
+    firstMove = firstMove,
+    firstDrift = -1,
+    maxDrift = 0.0,
+    maxDriftFrame = -1,
+    compared = 0,
+    firstInput = -1,
+    transitions = 0
+  }
+
+  local prev = 0
+  for i = 0, count - 1 do
+    local b = readBytes(tasState + 0x100 + i, 1) or 0
+    if out.firstInput < 0 and b ~= 0 then out.firstInput = i end
+    if b ~= prev then
+      out.transitions = out.transitions + 1
+      prev = b
+    end
+  end
+
+  for i = fm, count - 1 do
+    local rx = readFloat(tasCoords + i * 12) or 0
+    local ry = readFloat(tasCoords + i * 12 + 4) or 0
+    local rz = readFloat(tasCoords + i * 12 + 8) or 0
+    local px = readFloat(tasPlayCoords + i * 12) or 0
+    local py = readFloat(tasPlayCoords + i * 12 + 4) or 0
+    local pz = readFloat(tasPlayCoords + i * 12 + 8) or 0
+    local dx = px - rx
+    local dy = py - ry
+    local dz = pz - rz
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    out.compared = out.compared + 1
+    if out.firstDrift < 0 and d > eps then
+      out.firstDrift = i
+    end
+    if d > out.maxDrift then
+      out.maxDrift = d
+      out.maxDriftFrame = i
+    end
+  end
+  return out
+end
+
+local function readPosAt(coordsBase, i)
+  return readFloat(coordsBase + i * 12) or 0,
+         readFloat(coordsBase + i * 12 + 4) or 0,
+         readFloat(coordsBase + i * 12 + 8) or 0
+end
+
+local function computeSpeedXZ(coordsBase, i)
+  if i <= 0 then return 0 end
+  local x0, _, z0 = readPosAt(coordsBase, i - 1)
+  local x1, _, z1 = readPosAt(coordsBase, i)
+  local dx = x1 - x0
+  local dz = z1 - z0
+  return math.sqrt(dx * dx + dz * dz)
+end
+
+local function normalizeAngle(a)
+  while a > math.pi do a = a - (2 * math.pi) end
+  while a < -math.pi do a = a + (2 * math.pi) end
+  return a
+end
+
+local function computeDeltaYaw(coordsBase, i)
+  if i <= 1 then return 0 end
+  local x0, _, z0 = readPosAt(coordsBase, i - 2)
+  local x1, _, z1 = readPosAt(coordsBase, i - 1)
+  local x2, _, z2 = readPosAt(coordsBase, i)
+  local a0 = math.atan(z1 - z0, x1 - x0)
+  local a1 = math.atan(z2 - z1, x2 - x1)
+  return normalizeAngle(a1 - a0)
+end
+
+local function detectTurnResponseFrame(coordsBase, transitionFrame, maxLookahead, yawThresholdAbs)
+  local look = (type(maxLookahead) == "number" and maxLookahead > 0) and maxLookahead or 24
+  local thr = (type(yawThresholdAbs) == "number" and yawThresholdAbs > 0) and yawThresholdAbs or 0.0005
+  local startF = math.max(2, transitionFrame + 1)
+  local endF = transitionFrame + look
+  for f = startF, endF do
+    local dy = computeDeltaYaw(coordsBase, f)
+    if math.abs(dy) >= thr then
+      return f, dy
+    end
+  end
+  return -1, 0
+end
+
+local function readInputMaskFromBuffer(ctx)
+  if type(ctx) ~= "table" or not ctx.buffer or ctx.buffer == 0 then
+    return 0
+  end
+  local b = ctx.buffer
+  local m = 0
+  if (readBytes(b + 0x3A, 1) or 0) ~= 0 then m = m | INPUT_MASK.LEFT end
+  if (readBytes(b + 0x3B, 1) or 0) ~= 0 then m = m | INPUT_MASK.RIGHT end
+  if (readBytes(b + 0x38, 1) or 0) ~= 0 then m = m | INPUT_MASK.UP end
+  if (readBytes(b + 0x39, 1) or 0) ~= 0 then m = m | INPUT_MASK.DOWN end
+  if (readBytes(b + 0x28, 1) or 0) ~= 0 or (readBytes(b + 0x27, 1) or 0) ~= 0 then m = m | INPUT_MASK.JUMP end
+  if (readBytes(b + 0x24, 1) or 0) ~= 0 or (readBytes(b + 0x25, 1) or 0) ~= 0 then m = m | INPUT_MASK.SHIFT end
+  return m
+end
+
+local function readRecordedMaskAtIndex(tasState, idx)
+  return readBytes(tasState + 0x100 + idx, 1) or 0
+end
+
+local function collectMaskTransitionsFromLog(tasState, count, maxItems)
+  local out = {}
+  local prev = 0
+  local nmax = (type(maxItems) == "number" and maxItems > 0) and maxItems or 32
+  for i = 0, count - 1 do
+    local m = readRecordedMaskAtIndex(tasState, i)
+    if m ~= prev then
+      out[#out + 1] = { frame = i, mask = m }
+      prev = m
+      if #out >= nmax then break end
+    end
+  end
+  return out
+end
+
+local function buildTransitionDetails(transitions)
+  local out = {}
+  local prev = 0
+  for _, t in ipairs(transitions or {}) do
+    local cur = t.mask or 0
+    local changed = (prev ~ cur) & 0x3F
+    local downBits = changed & cur
+    local upBits = changed & prev
+    local kind = "mixed"
+    if downBits ~= 0 and upBits == 0 then kind = "keydown"
+    elseif upBits ~= 0 and downBits == 0 then kind = "keyup" end
+    out[#out + 1] = {
+      frame = t.frame or -1,
+      prevMask = prev,
+      newMask = cur,
+      changedBits = changed,
+      downBits = downBits,
+      upBits = upBits,
+      kind = kind
+    }
+    prev = cur
+  end
+  return out
+end
+
+local function snapshotInputLog(tasState, count)
+  local out = {}
+  for i = 0, count - 1 do
+    out[i + 1] = readRecordedMaskAtIndex(tasState, i)
+  end
+  return out
+end
+
+local function writeInputLogShifted(tasState, srcLog, count, shift)
+  local s = (type(shift) == "number") and math.floor(shift) or 0
+  for i = 0, count - 1 do
+    local srcIdx = i + s
+    local v = 0
+    if srcIdx >= 0 and srcIdx < count then
+      v = srcLog[srcIdx + 1] or 0
+    end
+    writeBytes(tasState + 0x100 + i, v)
+  end
+end
+
 local function sendLeft(ctx, isDown)
   if ctx.send == 0 or ctx.hwnd == 0 then return false, "send/hwnd missing" end
   executeCodeEx(
@@ -4247,6 +4518,30 @@ local methods = {
     end
   },
   {
+    id = "post_w_frame_window_multi_lr",
+    label = "22PMulti. PostMessageW multi-transition L->N->R->N",
+    onPrepare = function(_, _, _, stats)
+      postWScriptPrevMask = 0
+      if type(stats) == "table" then
+        stats.hookNote = "22PMulti phases: 30% LEFT, 20% neutral, 30% RIGHT, 20% neutral"
+      end
+      return true, nil
+    end,
+    onHold = function(ctx, i, holdFramesToRun)
+      local desired = computePostWMultiMask(i, holdFramesToRun)
+      local ok, err = emitMaskTransitionW(ctx, postWScriptPrevMask, desired)
+      if ok then
+        postWScriptPrevMask = desired
+      end
+      return ok, err
+    end,
+    onRelease = function(ctx)
+      local ok, err = emitMaskTransitionW(ctx, postWScriptPrevMask, 0)
+      postWScriptPrevMask = 0
+      return ok, err
+    end
+  },
+  {
     id = "raw_wm_full_frame_window_up",
     label = "22U. Raw-state hook FULL-WM frame-window UP",
     risky = true,
@@ -4638,7 +4933,7 @@ local f = createForm(false)
 inputLabForm = f
 f.Caption = "Input Deep-Dive Tester"
 f.Width = 1000
-f.Height = 650
+f.Height = 690
 f.Position = "poScreenCenter"
 
 local lbl = createLabel(f)
@@ -4947,6 +5242,13 @@ btnClearLog.Width = 410
 btnClearLog.Height = 30
 btnClearLog.Caption = "Clear Log"
 
+local btnRun22PRecPlay = createButton(f)
+btnRun22PRecPlay.Left = 10
+btnRun22PRecPlay.Top = 635
+btnRun22PRecPlay.Width = 410
+btnRun22PRecPlay.Height = 30
+btnRun22PRecPlay.Caption = "Run 22P REC->PLAY Diagnostic"
+
 btnStop.OnClick = function()
   stopRequested = true
   logLine("Stop requested")
@@ -4954,6 +5256,96 @@ end
 
 btnClearLog.OnClick = function()
   memo.Lines.clear()
+end
+
+btnRun22PRecPlay.OnClick = function()
+  if running then
+    logLine("Run blocked: already running")
+    return
+  end
+  if not inputLabApi or type(inputLabApi.run22PRecordPlayMulti) ~= "function" then
+    logLine("22P REC->PLAY API unavailable")
+    return
+  end
+  running = true
+  stopRequested = false
+  local startFrame = HOLD_START_DELAY_FRAMES
+  local endFrame = HOLD_START_DELAY_FRAMES + HOLD_FRAMES - 1
+  local ok, res = inputLabApi.run22PRecordPlayMulti(startFrame, endFrame, 0.0001, logLine)
+  running = false
+  stopRequested = false
+  if not ok then
+    logLine("22P REC->PLAY FAILED: " .. tostring(res))
+    return
+  end
+  local summary = (type(res) == "table" and res.summary) or tostring(res)
+  logLine("22P REC->PLAY: " .. tostring(summary))
+  if type(res) == "table" then
+    logLine(string.format(
+      "Diagnostics: recStart=%d recMis=%d firstRecMis=%d playMis=%d firstPlayMis=%d observedSamples=%d",
+      res.recordStartFrame or -1,
+      res.expectedVsRecordedMismatches or 0,
+      res.firstExpectedRecordedMismatch or -1,
+      res.observedVsRecordedMismatches or 0,
+      res.firstObservedRecordedMismatch or -1,
+      res.observedSamples or 0
+    ))
+    if type(res.recordedTransitions) == "table" and #res.recordedTransitions > 0 then
+      logLine("Recorded transitions:")
+      for _, t in ipairs(res.recordedTransitions) do
+        logLine(string.format("  rec[%d] mask=0x%02X", t.frame or -1, t.mask or 0))
+      end
+    end
+    if type(res.driftNeighborhood) == "table" and #res.driftNeighborhood > 0 then
+      logLine("Drift neighborhood:")
+      for _, d in ipairs(res.driftNeighborhood) do
+        logLine(string.format(
+          "  f=%d rec=0x%02X obs=%s drift=%.9f dXYZ=(%.6f,%.6f,%.6f)",
+          d.frame or -1,
+          d.recMask or 0,
+          (type(d.obsMask) == "number") and string.format("0x%02X", d.obsMask) or "n/a",
+          d.drift or 0,
+          d.dx or 0,
+          d.dy or 0,
+          d.dz or 0
+        ))
+      end
+    end
+    if type(res.driftEdgeAttribution) == "table" then
+      local a = res.driftEdgeAttribution
+      logLine(string.format(
+        "Drift-edge attribution: firstDrift=%d nearestAny=%s@%d d=%d changed=0x%02X nearestDown=%d d=%d bits=0x%02X nearestUp=%d d=%d bits=0x%02X",
+        a.firstDrift or -1,
+        tostring(a.nearestAnyKind or "none"),
+        a.nearestAnyFrame or -1,
+        a.nearestAnyDelta or -1,
+        a.nearestAnyChanged or 0,
+        a.nearestDownFrame or -1,
+        a.nearestDownDelta or -1,
+        a.nearestDownBits or 0,
+        a.nearestUpFrame or -1,
+        a.nearestUpDelta or -1,
+        a.nearestUpBits or 0
+      ))
+    end
+    if type(res.turnTiming) == "table" and #res.turnTiming > 0 then
+      logLine("Turn timing (LEFT/RIGHT response):")
+      for _, t in ipairs(res.turnTiming) do
+        logLine(string.format(
+          "  tr=%d mask=0x%02X recResp=%d playResp=%d lag=%d recYaw=%.6f playYaw=%.6f recSpd=%.6f playSpd=%.6f",
+          t.transitionFrame or -1,
+          t.mask or 0,
+          t.recRespFrame or -1,
+          t.playRespFrame or -1,
+          t.lagFrames or -9999,
+          t.recRespYaw or 0,
+          t.playRespYaw or 0,
+          t.recSpeed or 0,
+          t.playSpeed or 0
+        ))
+      end
+    end
+  end
 end
 
 btnInspect.OnClick = function()
@@ -5381,6 +5773,390 @@ inputLabApi = {
     end
     executeMethodList({ idx })
     return true, nil
+  end,
+  run22PDiagnostic = function(startFrame, endFrame, epsilon)
+    if type(startFrame) == "number" and type(endFrame) == "number" then
+      inputLabApi.setWindowMode(true)
+      local okSet, errSet = inputLabApi.setFrameWindow(startFrame, endFrame)
+      if not okSet then
+        return false, tostring(errSet)
+      end
+    end
+    local eps = (type(epsilon) == "number") and epsilon or 0.0001
+    local ok22, res22 = inputLabApi.runTwiceCompareById("raw_wm_full_frame_window_left", eps)
+    if not ok22 then
+      return false, "22 failed: " .. tostring(res22)
+    end
+    local ok22p, res22p = inputLabApi.runTwiceCompareById("post_w_frame_window_multi_lr", eps)
+    if not ok22p then
+      return false, "22PMulti failed: " .. tostring(res22p)
+    end
+    local c22 = (type(res22) == "table" and res22.compareWindow) or {}
+    local c22p = (type(res22p) == "table" and res22p.compareWindow) or {}
+    return true, {
+      method22 = res22,
+      method22p = res22p,
+      summary = {
+        method22FirstPos = c22.firstPosDriftFrame or -1,
+        method22MaxDrift = c22.maxPosDrift or 0,
+        method22Compared = c22.comparedFrames or 0,
+        method22pFirstPos = c22p.firstPosDriftFrame or -1,
+        method22pMaxDrift = c22p.maxPosDrift or 0,
+        method22pCompared = c22p.comparedFrames or 0
+      }
+    }
+  end,
+  run22PRecordPlayMulti = function(startFrame, endFrame, epsilon, progressFn, playbackShift)
+    local function note(msg)
+      if type(progressFn) == "function" then
+        pcall(progressFn, msg)
+      end
+    end
+
+    local ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC, false)
+    if not ctx then return false, "context failed: " .. tostring(err) end
+    if not ctx.postW or ctx.postW == 0 or not ctx.hwnd or ctx.hwnd == 0 then
+      return false, "PostMessageW/hwnd unavailable"
+    end
+
+    local syms, serr = resolveTasRecordPlaybackSymbols()
+    if not syms then return false, tostring(serr) end
+    local tasState = syms.tasState
+    local tasCoords = syms.tasCoords
+    local tasPlayCoords = syms.tasPlayCoords
+
+    local sFrame = (type(startFrame) == "number") and math.max(0, math.floor(startFrame)) or HOLD_START_DELAY_FRAMES
+    local eFrame = (type(endFrame) == "number") and math.max(sFrame, math.floor(endFrame)) or (sFrame + HOLD_FRAMES - 1)
+    local holdFrames = (eFrame - sFrame) + 1
+    local compareEps = (type(epsilon) == "number") and epsilon or 0.0001
+    local settle = math.max(60, SETTLE_FRAMES)
+    local function waitNextFrameStrict(localCtx, prevFrame, timeoutSec)
+      local deadline = nowSec() + (timeoutSec or FRAME_WAIT_TIMEOUT_SEC)
+      while nowSec() < deadline do
+        if stopRequested then return nil, "stopped" end
+        if processMessages then processMessages() end
+        local fr = readFrameCounter(localCtx)
+        if fr and fr ~= prevFrame then
+          return fr, nil
+        end
+        sleep(1)
+      end
+      local nowFr = readFrameCounter(localCtx)
+      return nil, string.format("strict frame wait timeout (prev=%d now=%d)", prevFrame or -1, nowFr or -1)
+    end
+
+    note(string.format("Phase 1/2 RECORDING: window=%d..%d hold=%d", sFrame, eFrame, holdFrames))
+
+    -- Reset TAS record/play state and buffers.
+    writeInteger(tasState + 0x00, 0)
+    writeInteger(tasState + 0x04, -1)
+    writeInteger(tasState + 0x08, 0)
+    writeInteger(tasState + 0x0C, 0)
+    writeInteger(tasState + 0x18, 0)
+    writeInteger(tasState + 0x30, 2)
+    writeInteger(tasState + 0x34, -1)
+    writeInteger(tasState + 0x38, -1)
+    writeInteger(tasState + 0x3C, -1)
+    writeInteger(tasState + 0x40, -1)
+    writeInteger(tasState + 0x44, -1)
+    writeInteger(tasState + 0x48, 0)
+    writeInteger(tasState + 0x4C, 0)
+    fastZeroRegion(tasState + 0x100, 40000)
+    fastZeroRegion(tasCoords, 40000 * 12)
+    fastZeroRegion(tasPlayCoords, 40000 * 12)
+
+    local okR, errR = waitForRestart(ctx)
+    if not okR then return false, "record restart failed: " .. tostring(errR) end
+    ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC + 1.0, false)
+    if not ctx then return false, "context reacquire failed: " .. tostring(err) end
+
+    writeInteger(tasState + 0x00, 1) -- RECORD mode
+    local frame = readFrameCounter(ctx)
+    local endRecordFrame = eFrame + settle
+    local prevMask = 0
+    local guard = 0
+    while frame < endRecordFrame do
+      guard = guard + 1
+      if guard > 20000 then break end
+      local nf, ferr = waitNextFrameStrict(ctx, frame, FRAME_WAIT_TIMEOUT_SEC)
+      if not nf then
+        writeInteger(tasState + 0x00, 0)
+        return false, "record frame wait failed: " .. tostring(ferr)
+      end
+      frame = nf
+      local desired = 0
+      if frame >= sFrame and frame <= eFrame then
+        desired = computePostWMultiMask(frame - sFrame, holdFrames)
+      end
+      local okStep, errStep = emitMaskTransitionW(ctx, prevMask, desired)
+      if not okStep then
+        writeInteger(tasState + 0x00, 0)
+        return false, "record inject failed: " .. tostring(errStep)
+      end
+      prevMask = desired
+    end
+    emitMaskTransitionW(ctx, prevMask, 0)
+    writeInteger(tasState + 0x00, 0) -- STOP
+
+    local count = readInteger(tasState + 0x08) or 0
+    if count <= 0 then
+      return false, "recorded_count=0"
+    end
+    note(string.format("Recording done: recorded_count=%d", count))
+    local recStartFrame = readInteger(tasState + 0x04) or 0
+    local expectedVsRecordedMismatches = 0
+    local firstExpectedRecordedMismatch = -1
+    for i = 0, count - 1 do
+      local absFr = recStartFrame + i
+      local expected = 0
+      if absFr >= sFrame and absFr <= eFrame then
+        expected = computePostWMultiMask(absFr - sFrame, holdFrames)
+      end
+      local got = readRecordedMaskAtIndex(tasState, i)
+      if expected ~= got then
+        expectedVsRecordedMismatches = expectedVsRecordedMismatches + 1
+        if firstExpectedRecordedMismatch < 0 then
+          firstExpectedRecordedMismatch = i
+        end
+      end
+    end
+    local recordedTransitions = collectMaskTransitionsFromLog(tasState, count, 24)
+    local transitionDetails = buildTransitionDetails(recordedTransitions)
+
+    local recFirstMove = computeRecFirstMove(tasCoords, count)
+    if recFirstMove > 0 then
+      writeInteger(tasState + 0x48, 0xFFFFFFFF)
+      writeInteger(tasState + 0x4C, recFirstMove)
+    else
+      writeInteger(tasState + 0x48, 0)
+      writeInteger(tasState + 0x4C, 0)
+    end
+
+    local shift = (type(playbackShift) == "number") and math.floor(playbackShift) or 0
+    local originalLog = snapshotInputLog(tasState, count)
+    if shift ~= 0 then
+      writeInputLogShifted(tasState, originalLog, count, shift)
+      note(string.format("Applied playback input shift=%d (for offset diagnosis)", shift))
+    end
+
+    -- Start playback of recorded TAS log.
+    note("Phase 2/2 PLAYBACK: restarting and replaying recorded log")
+    writeInteger(tasState + 0x0C, 0)
+    writeInteger(tasState + 0x18, 0)
+    writeInteger(tasState + 0x30, 2)
+    writeInteger(tasState + 0x34, -1)
+    writeInteger(tasState + 0x38, -1)
+    writeInteger(tasState + 0x3C, -1)
+    writeInteger(tasState + 0x40, -1)
+    writeInteger(tasState + 0x44, -1)
+
+    local okP, errP = waitForRestart(ctx)
+    if not okP then return false, "play restart failed: " .. tostring(errP) end
+    ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC + 1.0, false)
+    if not ctx then return false, "context reacquire failed (play): " .. tostring(err) end
+
+    writeInteger(tasState + 0x34, -1)
+    writeInteger(tasState + 0x00, 2) -- PLAY mode
+    local playStart = readFrameCounter(ctx)
+    local observedPlaybackMaskByIndex = {}
+    local playGuard = 0
+    local hardStop = playStart + count + settle + 300
+    while true do
+      playGuard = playGuard + 1
+      if playGuard > 30000 then break end
+      local mode = readInteger(tasState + 0x00) or 0
+      if mode == 0 then break end
+      local fr = readFrameCounter(ctx)
+      if fr >= hardStop then
+        writeInteger(tasState + 0x00, 0)
+        break
+      end
+      local idx = readInteger(tasState + 0x0C) or -1
+      if idx >= 0 and idx < count then
+        observedPlaybackMaskByIndex[idx] = readInputMaskFromBuffer(ctx)
+      end
+      local nf = select(1, waitNextFrameStrict(ctx, fr, FRAME_WAIT_TIMEOUT_SEC))
+      if not nf then break end
+    end
+
+    local cmp = compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, count, compareEps)
+    local observedVsRecordedMismatches = 0
+    local firstObservedRecordedMismatch = -1
+    local observedSamples = 0
+    for i = 0, count - 1 do
+      local obs = observedPlaybackMaskByIndex[i]
+      if type(obs) == "number" then
+        observedSamples = observedSamples + 1
+        local rec = readRecordedMaskAtIndex(tasState, i)
+        if obs ~= rec then
+          observedVsRecordedMismatches = observedVsRecordedMismatches + 1
+          if firstObservedRecordedMismatch < 0 then
+            firstObservedRecordedMismatch = i
+          end
+        end
+      end
+    end
+
+    local driftNeighborhood = {}
+    if cmp.firstDrift and cmp.firstDrift >= 0 then
+      local a = math.max(0, cmp.firstDrift - 3)
+      local b = math.min(count - 1, cmp.firstDrift + 4)
+      for i = a, b do
+        local rx = readFloat(tasCoords + i * 12) or 0
+        local ry = readFloat(tasCoords + i * 12 + 4) or 0
+        local rz = readFloat(tasCoords + i * 12 + 8) or 0
+        local px = readFloat(tasPlayCoords + i * 12) or 0
+        local py = readFloat(tasPlayCoords + i * 12 + 4) or 0
+        local pz = readFloat(tasPlayCoords + i * 12 + 8) or 0
+        local dx = px - rx
+        local dy = py - ry
+        local dz = pz - rz
+        driftNeighborhood[#driftNeighborhood + 1] = {
+          frame = i,
+          recMask = readRecordedMaskAtIndex(tasState, i),
+          obsMask = observedPlaybackMaskByIndex[i],
+          drift = math.sqrt(dx * dx + dy * dy + dz * dz),
+          dx = dx, dy = dy, dz = dz
+        }
+      end
+    end
+
+    local driftEdgeAttribution = {
+      firstDrift = cmp.firstDrift or -1,
+      nearestAnyFrame = -1,
+      nearestAnyDelta = 999999,
+      nearestAnyKind = "none",
+      nearestAnyChanged = 0,
+      nearestDownFrame = -1,
+      nearestDownDelta = 999999,
+      nearestDownBits = 0,
+      nearestUpFrame = -1,
+      nearestUpDelta = 999999,
+      nearestUpBits = 0
+    }
+    if (cmp.firstDrift or -1) >= 0 and type(transitionDetails) == "table" then
+      local fd = cmp.firstDrift
+      for _, tr in ipairs(transitionDetails) do
+        local fr = tr.frame or -1
+        if fr >= 0 then
+          local d = math.abs(fd - fr)
+          if d < driftEdgeAttribution.nearestAnyDelta then
+            driftEdgeAttribution.nearestAnyDelta = d
+            driftEdgeAttribution.nearestAnyFrame = fr
+            driftEdgeAttribution.nearestAnyKind = tr.kind or "mixed"
+            driftEdgeAttribution.nearestAnyChanged = tr.changedBits or 0
+          end
+          if (tr.downBits or 0) ~= 0 and d < driftEdgeAttribution.nearestDownDelta then
+            driftEdgeAttribution.nearestDownDelta = d
+            driftEdgeAttribution.nearestDownFrame = fr
+            driftEdgeAttribution.nearestDownBits = tr.downBits or 0
+          end
+          if (tr.upBits or 0) ~= 0 and d < driftEdgeAttribution.nearestUpDelta then
+            driftEdgeAttribution.nearestUpDelta = d
+            driftEdgeAttribution.nearestUpFrame = fr
+            driftEdgeAttribution.nearestUpBits = tr.upBits or 0
+          end
+        end
+      end
+      if driftEdgeAttribution.nearestAnyDelta == 999999 then driftEdgeAttribution.nearestAnyDelta = -1 end
+      if driftEdgeAttribution.nearestDownDelta == 999999 then driftEdgeAttribution.nearestDownDelta = -1 end
+      if driftEdgeAttribution.nearestUpDelta == 999999 then driftEdgeAttribution.nearestUpDelta = -1 end
+    end
+
+    local turnTiming = {}
+    if type(recordedTransitions) == "table" then
+      for _, t in ipairs(recordedTransitions) do
+        local m = t.mask or 0
+        local tf = t.frame or -1
+        local isTurnMask = ((m & INPUT_MASK.LEFT) ~= 0) or ((m & INPUT_MASK.RIGHT) ~= 0)
+        if tf >= 0 and isTurnMask then
+          local recRespFrame, recYaw = detectTurnResponseFrame(tasCoords, tf, 24, 0.0005)
+          local playRespFrame, playYaw = detectTurnResponseFrame(tasPlayCoords, tf, 24, 0.0005)
+          local lag = -9999
+          if recRespFrame >= 0 and playRespFrame >= 0 then
+            lag = playRespFrame - recRespFrame
+          end
+          turnTiming[#turnTiming + 1] = {
+            transitionFrame = tf,
+            mask = m,
+            recRespFrame = recRespFrame,
+            playRespFrame = playRespFrame,
+            lagFrames = lag,
+            recRespYaw = recYaw,
+            playRespYaw = playYaw,
+            recSpeed = computeSpeedXZ(tasCoords, tf),
+            playSpeed = computeSpeedXZ(tasPlayCoords, tf)
+          }
+        end
+      end
+    end
+
+    return true, {
+      method = "22PRecordPlayMulti",
+      startFrame = sFrame,
+      endFrame = eFrame,
+      recorded = count,
+      playbackShift = shift,
+      recordStartFrame = recStartFrame,
+      result = cmp,
+      expectedVsRecordedMismatches = expectedVsRecordedMismatches,
+      firstExpectedRecordedMismatch = firstExpectedRecordedMismatch,
+      observedVsRecordedMismatches = observedVsRecordedMismatches,
+      firstObservedRecordedMismatch = firstObservedRecordedMismatch,
+      observedSamples = observedSamples,
+      recordedTransitions = recordedTransitions,
+      transitionDetails = transitionDetails,
+      driftNeighborhood = driftNeighborhood,
+      driftEdgeAttribution = driftEdgeAttribution,
+      turnTiming = turnTiming,
+      summary = string.format(
+        "recorded=%d recStart=%d shift=%d firstMove=%d firstInput=%d transitions=%d firstDrift=%d maxDrift=%.9f at=%d compared=%d recMis=%d(obsFirst=%d) playMis=%d(playFirst=%d samples=%d) nearEdge=%s@%d d=%d",
+        cmp.count or 0,
+        recStartFrame or 0,
+        shift,
+        cmp.firstMove or -1,
+        cmp.firstInput or -1,
+        cmp.transitions or 0,
+        cmp.firstDrift or -1,
+        cmp.maxDrift or 0,
+        cmp.maxDriftFrame or -1,
+        cmp.compared or 0,
+        expectedVsRecordedMismatches or 0,
+        firstExpectedRecordedMismatch or -1,
+        observedVsRecordedMismatches or 0,
+        firstObservedRecordedMismatch or -1,
+        observedSamples or 0,
+        driftEdgeAttribution.nearestAnyKind or "none",
+        driftEdgeAttribution.nearestAnyFrame or -1,
+        driftEdgeAttribution.nearestAnyDelta or -1
+      )
+    }
+  end,
+  run22PRecordPlayShiftSweep = function(startFrame, endFrame, epsilon)
+    local shifts = { -1, 0, 1 }
+    local runs = {}
+    local best = nil
+    for _, s in ipairs(shifts) do
+      local ok, res = inputLabApi.run22PRecordPlayMulti(startFrame, endFrame, epsilon, nil, s)
+      if not ok then
+        return false, "shift " .. tostring(s) .. " failed: " .. tostring(res)
+      end
+      runs[#runs + 1] = {
+        shift = s,
+        summary = res.summary,
+        firstDrift = (res.result and res.result.firstDrift) or -1,
+        maxDrift = (res.result and res.result.maxDrift) or math.huge
+      }
+      if (not best) or ((res.result and res.result.maxDrift or math.huge) < best.maxDrift) then
+        best = {
+          shift = s,
+          maxDrift = (res.result and res.result.maxDrift) or math.huge,
+          firstDrift = (res.result and res.result.firstDrift) or -1,
+          summary = res.summary
+        }
+      end
+    end
+    return true, { runs = runs, best = best }
   end,
   runSingleById = function(id)
     local idx = findMethodIndexById(id)
