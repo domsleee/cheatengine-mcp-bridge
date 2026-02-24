@@ -55,6 +55,7 @@
 //   +0x70 DWORD rec_last_frame_seen
 //   +0x74 DWORD rec_event_overflow_count
 //   +0x78 DWORD play_event_miss_count
+//   +0x7C DWORD scratch_edx_save    (event playback EDX preservation)
 //   +0xA000 rec_event_log (12 bytes/event: u16 offset, u16 seq, u8 bit, u8 down, u8 vk, u8 msgKind, u32 lParam)
 //   +0x100 input log (1 byte/frame)
 //
@@ -70,7 +71,7 @@
 //   frame * 12 bytes: float X(player+0xF8), Y(+0xFC), Z(+0x100)
 // ============================================================================
 
-define(TAS_CAVE_VERSION, $26022327)
+define(TAS_CAVE_VERSION, $26022402)
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
@@ -357,6 +358,20 @@ label(tr_pr_done)
 label(tr_rec_skip_coords)
 label(tr_rec_from_buffer)
 label(tr_rec_have_mask)
+label(tr_rec_inject)
+label(tr_rec_after_inject)
+label(tr_ri_skip_left)
+label(tr_ri_skip_right)
+label(tr_ri_skip_up)
+label(tr_ri_skip_down)
+label(tr_ri_skip_jump)
+label(tr_ri_skip_shift)
+label(tr_ri_left_up)
+label(tr_ri_right_up)
+label(tr_ri_up_up)
+label(tr_ri_down_up)
+label(tr_ri_jump_up)
+label(tr_ri_shift_up)
 label(tr_play_skip_coords)
 label(tr_play_latch_now)
 label(tr_play_check_move)
@@ -373,6 +388,7 @@ label(tr_play_event_msg_sysup)
 label(tr_play_event_msg_ready)
 label(tr_play_event_direct)
 label(tr_play_event_call_down)
+label(tr_play_event_direct_restore)
 label(tr_play_event_update_mask)
 label(tr_play_event_mask_up)
 label(tr_done)
@@ -544,6 +560,8 @@ tr_play_event_msg_sysup:
   mov ebx, 105
 
 tr_play_event_msg_ready:
+  // Save EDX (event struct ptr) to scratch slot — calls below clobber it.
+  mov [tasState+7C], edx
   mov ecx, [tasMsgCap]
   test ecx, ecx
   je tr_play_event_direct
@@ -555,16 +573,17 @@ tr_play_event_msg_ready:
   push esi
   push ebx                          // uMsg
   call HMG_Cetsup_Win32.dll+1830
+  mov edx, [tasState+7C]            // restore EDX
   jmp tr_play_event_update_mask
 
 tr_play_event_direct:
   // Fallback if full WinMsg context is unavailable.
   mov ecx, [Supreme_Game.dll+1D5450]
   test ecx, ecx
-  je tr_play_event_update_mask
+  je tr_play_event_direct_restore
   mov ecx, [ecx+530]
   test ecx, ecx
-  je tr_play_event_update_mask
+  je tr_play_event_direct_restore
   push dword ptr [edx+8]            // lParam
   mov esi, [edx+8]
   shr esi, 10
@@ -577,9 +596,14 @@ tr_play_event_direct:
   cmp ebx, 104
   je tr_play_event_call_down
   call HMG_Cetsup_Win32.dll+3980
+  mov edx, [tasState+7C]            // restore EDX
   jmp tr_play_event_update_mask
 tr_play_event_call_down:
   call HMG_Cetsup_Win32.dll+3940
+  mov edx, [tasState+7C]            // restore EDX
+  jmp tr_play_event_update_mask
+tr_play_event_direct_restore:
+  mov edx, [tasState+7C]            // restore EDX (no call made)
 
 tr_play_event_update_mask:
   mov ecx, [tasState+18]
@@ -1053,6 +1077,170 @@ tr_rec_from_buffer:
 
 tr_rec_have_mask:
   mov [tasState+50], edx
+
+  // ---- Record-time injection (zero-drift path) ----
+  // When rec_input_source >= 1, the desired mask is in EDX (from tasState+0x60).
+  // Inject input via Win32+1830 at this exact point (start of Supreme::Cycle),
+  // mirroring what playback does. This eliminates timing asymmetry.
+  cmp dword ptr [tasState+5C], 1
+  jb tr_rec_after_inject
+
+  // Compute changed bits: prev_mask ^ desired_mask.
+  mov esi, edx                          // esi = desired mask
+  mov edi, [tasState+18]                // edi = prev mask
+  mov [tasState+18], esi                // update prev_mask = desired
+  xor edi, esi                          // edi = changed bits
+  test edi, edi
+  jz tr_rec_after_inject
+
+  // Only use fullwm path (need tasMsgCap context).
+  mov eax, [tasMsgCap]
+  test eax, eax
+  jz tr_rec_after_inject
+  jmp tr_rec_inject
+
+tr_rec_inject:
+  // LEFT (bit 0)
+  test edi, 1
+  jz tr_ri_skip_left
+  test esi, 1
+  jz tr_ri_left_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 014B0001
+  push 25
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_ri_skip_left
+tr_ri_left_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C14B0001
+  push 25
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_ri_skip_left:
+
+  // RIGHT (bit 1)
+  test edi, 2
+  jz tr_ri_skip_right
+  test esi, 2
+  jz tr_ri_right_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 014D0001
+  push 27
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_ri_skip_right
+tr_ri_right_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C14D0001
+  push 27
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_ri_skip_right:
+
+  // UP (bit 2)
+  test edi, 4
+  jz tr_ri_skip_up
+  test esi, 4
+  jz tr_ri_up_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 01480001
+  push 26
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_ri_skip_up
+tr_ri_up_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C1480001
+  push 26
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_ri_skip_up:
+
+  // DOWN (bit 3)
+  test edi, 8
+  jz tr_ri_skip_down
+  test esi, 8
+  jz tr_ri_down_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 01500001
+  push 28
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_ri_skip_down
+tr_ri_down_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C1500001
+  push 28
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_ri_skip_down:
+
+  // JUMP (bit 4)
+  test edi, 10
+  jz tr_ri_skip_jump
+  test esi, 10
+  jz tr_ri_jump_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 001D0001
+  push 000000A2
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_ri_skip_jump
+tr_ri_jump_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C01D0001
+  push 000000A2
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_ri_skip_jump:
+
+  // SHIFT (bit 5)
+  test edi, 20
+  jz tr_ri_skip_shift
+  test esi, 20
+  jz tr_ri_shift_up
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push 002A0001
+  push 10
+  push 100
+  call HMG_Cetsup_Win32.dll+1830
+  jmp tr_ri_skip_shift
+tr_ri_shift_up:
+  mov ecx, [tasMsgCap]
+  push dword ptr [tasMsgCap+14]
+  push dword ptr [tasMsgCap+10]
+  push C02A0001
+  push 10
+  push 101
+  call HMG_Cetsup_Win32.dll+1830
+tr_ri_skip_shift:
+
+tr_rec_after_inject:
+  // Reload desired mask (Win32+1830 clobbers EDX).
+  mov edx, [tasState+50]
 
   // Latch record-start frame on first processed recording tick.
   cmp dword ptr [tasState+04], FFFFFFFF

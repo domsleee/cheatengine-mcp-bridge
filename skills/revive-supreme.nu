@@ -1,6 +1,10 @@
 #!/usr/bin/env nu
 
-# Revive Supreme: launch the game then restart CE with auto-attach
+# Revive Supreme: kills the running game, relaunches it fresh, then restarts
+# Cheat Engine with auto-attach. ALL prior state is destroyed — code caves,
+# allocations, symbols, Lua globals, and the game process itself are gone.
+# After this script completes, CE is already attached to the new game process
+# (no need to wait for attach). Re-install any caves/scripts from scratch.
 let script_dir = if "FILE_PWD" in ($env | columns) { $env.FILE_PWD } else { $env.PWD }
 let supreme_ps1 = ($script_dir | path join "supreme.ps1")
 

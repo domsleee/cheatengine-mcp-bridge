@@ -6159,6 +6159,7 @@ inputLabApi = {
 
     local recordSource = modeNameToTasSource(recordModeName)
     local playSource = modeNameToTasSource(playModeName)
+    local maskFn = (type(localOpts.maskFn) == "function") and localOpts.maskFn or computePostWMultiMask
 
     local ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC, false)
     if not ctx then return false, "context failed: " .. tostring(err) end
@@ -6226,19 +6227,39 @@ inputLabApi = {
 
     local okR, errR = waitForRestart(ctx)
     if not okR then return false, "record restart failed: " .. tostring(errR) end
+    -- After restart, the replay pointer may bounce through intermediate objects.
+    -- Wait until replayCapture stabilizes (same value for 50ms) before acquiring context.
+    local rcAddr = safeGetAddress("replayCapture")
+    if rcAddr and rcAddr ~= 0 then
+      local stableStart = nowSec()
+      local lastSeen = readInteger(rcAddr) or 0
+      while (nowSec() - stableStart) < 0.15 do
+        sleep(10)
+        local cur = readInteger(rcAddr) or 0
+        if cur ~= lastSeen then
+          lastSeen = cur
+          stableStart = nowSec()
+        end
+      end
+    end
     ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC + 1.0, false)
     if not ctx then return false, "context reacquire failed: " .. tostring(err) end
 
+    -- Zero-drift recording: write desired mask to tasState+0x60 each frame.
+    -- Cave 2 reads it and injects via Win32+1830 at the exact same point as playback.
+    -- This eliminates timing asymmetry (PostMessageW goes through the message pump
+    -- at a different point in the frame than Cave 2's direct injection during playback).
+    writeInteger(tasState + 0x60, 0) -- start with zero mask
     writeInteger(tasState + 0x00, 1) -- RECORD mode
     local frame = readFrameCounter(ctx)
     local endRecordFrame = eFrame + settle
-    local prevMask = 0
     local guard = 0
     while true do
       guard = guard + 1
       if guard > 30000 then break end
       local nf, ferr = waitNextFrameStrict(ctx, frame, FRAME_WAIT_TIMEOUT_SEC)
       if not nf then
+        writeInteger(tasState + 0x60, 0)
         writeInteger(tasState + 0x00, 0)
         return false, "record frame wait failed: " .. tostring(ferr)
       end
@@ -6246,22 +6267,15 @@ inputLabApi = {
 
       local desired = 0
       if frame >= sFrame and frame <= eFrame then
-        desired = computePostWMultiMask(frame - sFrame, holdFrames)
+        desired = maskFn(frame - sFrame, holdFrames)
       end
-      if desired ~= prevMask then
-        local okStep, errStep = emitMaskTransitionW(ctx, prevMask, desired)
-        if not okStep then
-          writeInteger(tasState + 0x00, 0)
-          return false, "record inject failed: " .. tostring(errStep)
-        end
-        prevMask = desired
-      end
+      writeInteger(tasState + 0x60, desired)
 
       if frame >= endRecordFrame then
         break
       end
     end
-    emitMaskTransitionW(ctx, prevMask, 0)
+    writeInteger(tasState + 0x60, 0)
     writeInteger(tasState + 0x00, 0) -- STOP
 
     local count = readInteger(tasState + 0x08) or 0
@@ -6288,7 +6302,7 @@ inputLabApi = {
       local absFr = recStartFrame + i
       local expected = 0
       if absFr >= sFrame and absFr <= eFrame then
-        expected = computePostWMultiMask(absFr - sFrame, holdFrames)
+        expected = maskFn(absFr - sFrame, holdFrames)
       end
       local got = readRecordedMaskAtIndex(tasState, i)
       if expected ~= got then
@@ -6358,6 +6372,19 @@ inputLabApi = {
 
     local okP, errP = waitForRestart(ctx)
     if not okP then return false, "play restart failed: " .. tostring(errP) end
+    -- Wait for replayCapture to stabilize (same fix as recording phase).
+    if rcAddr and rcAddr ~= 0 then
+      local stableStart = nowSec()
+      local lastSeen = readInteger(rcAddr) or 0
+      while (nowSec() - stableStart) < 0.15 do
+        sleep(10)
+        local cur = readInteger(rcAddr) or 0
+        if cur ~= lastSeen then
+          lastSeen = cur
+          stableStart = nowSec()
+        end
+      end
+    end
     ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC + 1.0, false)
     if not ctx then return false, "context reacquire failed (play): " .. tostring(err) end
 
@@ -6872,6 +6899,47 @@ inputLabApi = {
   end,
   getDispatchSummary = function(limit)
     return getDispatchSummary(limit)
+  end,
+
+  -- Test 23: Overlapping keys — Forward, Fwd+Left, Fwd+Right, Fwd+Shift+Left, Fwd+Shift+Right
+  run23 = function(startFrame, endFrame, epsilon, progressFn)
+    local UP = INPUT_MASK.UP
+    local LEFT = INPUT_MASK.LEFT
+    local RIGHT = INPUT_MASK.RIGHT
+    local SHIFT = INPUT_MASK.SHIFT
+    local phases = {
+      UP,                       -- forward
+      UP + LEFT,                -- forward+left
+      UP + RIGHT,               -- forward+right
+      UP + SHIFT + LEFT,        -- forward+shift+left
+      UP + SHIFT + RIGHT        -- forward+shift+right
+    }
+    local function maskFn23(i, total)
+      if total < 5 then return 0 end
+      local phase = math.floor(i / (total / #phases))
+      if phase >= #phases then phase = #phases - 1 end
+      return phases[phase + 1]
+    end
+    return inputLabApi.run22PRecordPlayMulti(startFrame, endFrame, epsilon, progressFn,
+      { maskFn = maskFn23, recordMode = "mask", playMode = "mask" })
+  end,
+
+  -- Test 24: All-at-once combo — Left+Jump+Shift+Up
+  run24 = function(startFrame, endFrame, epsilon, progressFn)
+    local COMBO = INPUT_MASK.LEFT + INPUT_MASK.JUMP + INPUT_MASK.SHIFT + INPUT_MASK.UP
+    local function maskFn24(i, total)
+      if total < 4 then return 0 end
+      -- 40% combo on, 20% off, 30% combo on, 10% off
+      local p1 = math.floor(total * 0.40)
+      local p2 = p1 + math.floor(total * 0.20)
+      local p3 = p2 + math.floor(total * 0.30)
+      if i < p1 then return COMBO end
+      if i < p2 then return 0 end
+      if i < p3 then return COMBO end
+      return 0
+    end
+    return inputLabApi.run22PRecordPlayMulti(startFrame, endFrame, epsilon, progressFn,
+      { maskFn = maskFn24, recordMode = "mask", playMode = "mask" })
   end
 }
 
