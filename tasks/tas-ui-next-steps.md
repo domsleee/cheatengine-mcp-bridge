@@ -22,6 +22,10 @@ Cave version: `0x26022404` — direct buffer write approach. **BROKEN**: playbac
 
 3. **22P achieves zero drift** because recording and playback both use Cave 2 injection at the same timing point. The asymmetry only exists with real keyboard (where recording goes through the natural pump path).
 
+## WARNING: CURRENT BUILD IS BROKEN
+
+**v0x26022404 (direct buffer write) does NOT work for playback — player doesn't move.** You MUST revert to Win32+1830 injection before testing anything. The v0x26022403 code (Win32+1830 injection from Cave 2, tiny 0.000038 drift) is the last working baseline — it's in git history (`da24006`). Either restore those injection paths or implement the pre-pump PostMessage approach below.
+
 ## Recommended Next Step: Pre-Pump PostMessage Injection
 
 **Goal**: Make playback's Win32+1830 calls go through the EXACT same code path as recording's natural keyboard processing.
