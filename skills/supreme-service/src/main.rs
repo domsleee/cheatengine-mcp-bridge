@@ -4,6 +4,16 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Security::{
+    DuplicateTokenEx, SecurityIdentification, SetTokenInformation, TOKEN_ALL_ACCESS, TokenPrimary,
+    TokenSessionId,
+};
+use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
+use windows::Win32::System::Threading::{
+    CreateProcessAsUserW, CREATE_NEW_CONSOLE, PROCESS_INFORMATION, STARTUPINFOW,
+};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOW;
 use windows_service::service::{
     ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl, ServiceExitCode,
     ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
@@ -185,8 +195,35 @@ fn kill_all_ce() -> (u32, Vec<String>) {
     (killed, log)
 }
 
+/// Launch CE with admin permissions in the active user's desktop session.
+///
+/// When running as a Windows service (Session 0), a plain `Command::new().spawn()`
+/// would create the process in Session 0 — invisible to the user. Instead we:
+///   1. Find the active console session (`WTSGetActiveConsoleSessionId`)
+///   2. Duplicate our SYSTEM token (already fully elevated)
+///   3. Set the token's session ID to the interactive session
+///   4. `CreateProcessAsUserW` — CE appears on the user's desktop with admin
+///      privileges, no UAC prompt
+///
+/// When running in console mode (already in the user's session) we fall back to
+/// the simple `Command::spawn()` path.
 fn launch_ce() -> Result<u32, String> {
     let ct_path = PathBuf::from(SUPREME_CT);
+    let cmd_line = if ct_path.exists() {
+        format!("\"{}\" \"{}\"", CE_EXE, SUPREME_CT)
+    } else {
+        format!("\"{}\"", CE_EXE)
+    };
+
+    // Try the interactive-session path first (needed when running as a service).
+    match launch_ce_in_user_session(&cmd_line) {
+        Ok(pid) => return Ok(pid),
+        Err(e) => {
+            eprintln!("launch_ce_in_user_session failed ({e}), falling back to Command::spawn");
+        }
+    }
+
+    // Fallback: simple spawn (works when already running in the user's session).
     let mut cmd = Command::new(CE_EXE);
     if ct_path.exists() {
         cmd.arg(SUPREME_CT);
@@ -194,6 +231,91 @@ fn launch_ce() -> Result<u32, String> {
     cmd.spawn()
         .map(|child| child.id())
         .map_err(|e| format!("failed to launch CE: {e}"))
+}
+
+fn launch_ce_in_user_session(cmd_line: &str) -> Result<u32, String> {
+    unsafe {
+        // 1. Active console session
+        let session_id = WTSGetActiveConsoleSessionId();
+        if session_id == 0xFFFFFFFF {
+            return Err("no active console session".into());
+        }
+
+        // 2. Duplicate our own process token (SYSTEM). This preserves full
+        //    admin/SYSTEM privileges so CE launches elevated — no UAC prompt.
+        use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+        let mut process_token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &mut process_token)
+            .map_err(|e| format!("OpenProcessToken failed: {e}"))?;
+
+        let mut primary_token = HANDLE::default();
+        DuplicateTokenEx(
+            process_token,
+            TOKEN_ALL_ACCESS,
+            None,
+            SecurityIdentification,
+            TokenPrimary,
+            &mut primary_token,
+        )
+        .map_err(|e| {
+            CloseHandle(process_token).ok();
+            format!("DuplicateTokenEx failed: {e}")
+        })?;
+        CloseHandle(process_token).ok();
+
+        // 3. Switch the duplicated token to the user's interactive session so
+        //    the process appears on their desktop (not Session 0).
+        SetTokenInformation(
+            primary_token,
+            TokenSessionId,
+            &session_id as *const u32 as *const std::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
+        .map_err(|e| {
+            CloseHandle(primary_token).ok();
+            format!("SetTokenInformation(TokenSessionId) failed: {e}")
+        })?;
+
+        // 4. Build STARTUPINFOW targeting the default interactive desktop.
+        let desktop: Vec<u16> = "WinSta0\\Default\0".encode_utf16().collect();
+        let mut si = STARTUPINFOW {
+            cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+            lpDesktop: windows::core::PWSTR(desktop.as_ptr() as *mut _),
+            wShowWindow: SW_SHOW.0 as u16,
+            ..Default::default()
+        };
+        let mut pi = PROCESS_INFORMATION::default();
+
+        // 5. Build mutable UTF-16 command line.
+        let mut cmd_wide: Vec<u16> = cmd_line.encode_utf16().chain(std::iter::once(0)).collect();
+
+        // 6. CreateProcessAsUserW — runs as SYSTEM in user's session (elevated, no UAC).
+        CreateProcessAsUserW(
+            Some(primary_token),
+            None,
+            Some(windows::core::PWSTR(cmd_wide.as_mut_ptr())),
+            None,
+            None,
+            false,
+            CREATE_NEW_CONSOLE,
+            None,
+            None,
+            &mut si,
+            &mut pi,
+        )
+        .map_err(|e| {
+            CloseHandle(primary_token).ok();
+            format!("CreateProcessAsUserW failed: {e}")
+        })?;
+
+        let pid = pi.dwProcessId;
+        CloseHandle(pi.hProcess).ok();
+        CloseHandle(pi.hThread).ok();
+        CloseHandle(primary_token).ok();
+
+        Ok(pid)
+    }
 }
 
 #[get("/")]
@@ -205,7 +327,7 @@ async fn index() -> impl Responder {
 <body>
 <h1>Supreme Service</h1>
 <ul>
-  <li><a href="/restart-ce">/restart-ce</a> - Kill all CE instances, then launch CE with supreme.ct (auto-attaches to Supreme.exe, loads MCP bridge) or bare if not found</li>
+  <li><a href="/restart-ce">/restart-ce</a> - Kill all CE instances, then launch CE with admin permissions and supreme.ct (auto-attaches to Supreme.exe, loads MCP bridge) or bare if not found</li>
 </ul>
 </body>
 </html>"#,
@@ -405,7 +527,7 @@ fn do_install() -> anyhow::Result<()> {
     service.update_failure_actions(failure_actions)?;
     service.set_failure_actions_on_non_crash_failures(true)?;
     service.set_description(
-        "Provides localhost:6680/restart-ce to kill all CE instances and relaunch CE with supreme.ct (auto-attaches to Supreme.exe, loads ce_mcp_bridge.lua for AI-driven reverse engineering).",
+        "Provides localhost:6680/restart-ce to kill all CE instances and relaunch CE with admin permissions and supreme.ct (auto-attaches to Supreme.exe, loads ce_mcp_bridge.lua for AI-driven reverse engineering).",
     )?;
 
     println!("Starting service...");

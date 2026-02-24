@@ -7,5 +7,11 @@ edition = "2024"
 actix-web = "4"
 anyhow = "1"
 tokio = { version = "1", features = ["full"] }
-windows = { version = "0.62", features = ["Win32_Security", "Win32_Foundation", "Win32_System_Threading"] }
+windows = { version = "0.62", features = [
+    "Win32_Security",
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_RemoteDesktop",
+    "Win32_UI_WindowsAndMessaging",
+] }
 windows-service = "0.8"
