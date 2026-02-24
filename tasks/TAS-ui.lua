@@ -47,9 +47,12 @@ end
 
 local tasState = ensureSymbol("tasState", 65536)    -- 64KB
 local tasCoords = ensureSymbol("tasCoords", 524288) -- 512KB
+local TAS_EVENT_LOG_BASE = 0xA000
+local TAS_EVENT_LOG_BYTES = 0x6000 -- 64KB state tail reserved for event log
+local TAS_22P_INPUT_SOURCE = 2      -- 2=event mode, 1=legacy mask mode fallback
 
 -- Zero tasState header
-for i = 0, 0x5F do
+for i = 0, 0x7F do
   writeBytes(tasState + i, 0)
 end
 
@@ -57,7 +60,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022326
+local TAS_CAVE_VERSION = 0x26022327
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -235,6 +238,12 @@ writeInteger(tasState + 0x48, 0)   -- anchor_z_bits (movement detection)
 writeInteger(tasState + 0x4C, 0)   -- rec_first_move
 writeInteger(tasState + 0x5C, 0)   -- rec_input_source: 0=buffer sample (safe default)
 writeInteger(tasState + 0x60, 0)   -- rec_wm_live_mask
+writeInteger(tasState + 0x64, 0)   -- rec_event_count
+writeInteger(tasState + 0x68, 0)   -- play_event_pos
+writeInteger(tasState + 0x6C, 0)   -- rec_dispatch_seq
+writeInteger(tasState + 0x70, -1)  -- rec_last_frame_seen
+writeInteger(tasState + 0x74, 0)   -- rec_event_overflow_count
+writeInteger(tasState + 0x78, 0)   -- play_event_miss_count
 local tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
 local function getReplayPtr()
@@ -441,6 +450,7 @@ btnRec.OnClick = function()
 
   -- Clear input log and coords
   fastZero(tasState + 0x100, 40000)
+  fastZero(tasState + TAS_EVENT_LOG_BASE, TAS_EVENT_LOG_BYTES)
   fastZero(tasCoords, 40000 * 12)
   local playCoords = safeAddr("tasPlayCoords")
   if playCoords and playCoords ~= 0 then
@@ -462,8 +472,14 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x48, 0)  -- anchor_z_bits (cleared for recording)
   writeInteger(tasState + 0x4C, 0)  -- rec_first_move (cleared for recording)
   writeInteger(tasState + 0x50, 0)  -- debug
-  writeInteger(tasState + 0x5C, 0)  -- rec_input_source: buffer sample (safe default)
+  writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE) -- event mode by default
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
+  writeInteger(tasState + 0x64, 0)  -- rec_event_count reset
+  writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
+  writeInteger(tasState + 0x6C, 0)  -- rec_dispatch_seq reset
+  writeInteger(tasState + 0x70, -1) -- rec_last_frame_seen reset
+  writeInteger(tasState + 0x74, 0)  -- rec_event_overflow_count reset
+  writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
 
   releaseAllKeys()
   waitForRestart(function(_frame)
@@ -478,6 +494,8 @@ btnStop.OnClick = function()
   writeInteger(tasState + 0x18, 0)  -- prev mask
   writeInteger(tasState + 0x34, -1) -- frame gate reset
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
+  writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
+  writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
   lblStatus.Caption = "Status: STOPPED"
 end
 
@@ -504,8 +522,10 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0x3C, -1) -- play_coords_index pending publish
   writeInteger(tasState + 0x40, -1) -- last_rec_offset dedup guard
   writeInteger(tasState + 0x44, -1) -- last_play_index dedup guard
-  writeInteger(tasState + 0x5C, 0)  -- keep safe recording source
+  writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE) -- event playback default
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
+  writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
+  writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
 
   -- Movement-detection alignment: find first frame where Z changes in recording
   local recFirstMove = -1
@@ -545,8 +565,14 @@ end
 btnDump.OnClick = function()
   local count = readInteger(tasState + 0x08)
   local recFirstMove = readInteger(tasState + 0x4C) or 0
+  local eventCount = readInteger(tasState + 0x64) or 0
+  local eventOverflow = readInteger(tasState + 0x74) or 0
+  local playEventMiss = readInteger(tasState + 0x78) or 0
   local playCoords = safeAddr("tasPlayCoords") or 0
-  local result = string.format("Recording: %d frames (%.2fs)  firstMove=%d\n\n", count, count / 100.0, recFirstMove)
+  local result = string.format(
+    "Recording: %d frames (%.2fs)  firstMove=%d  events=%d overflow=%d playEventMiss=%d\n\n",
+    count, count / 100.0, recFirstMove, eventCount, eventOverflow, playEventMiss
+  )
 
   -- Input transitions
   local prev = 0

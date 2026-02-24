@@ -377,7 +377,7 @@ Fail immediately if any condition fails:
    4. `Win32+1830 == 0x56`
 4. If expecting hooked state (after UI load):
    1. all four bytes above are `0xE9`
-   2. `tasCaveVersion == 0x26022326`
+   2. `tasCaveVersion == 0x26022327`
 5. Gameplay context gate (before running 22/22P):
    1. `inputObj != 0`
    2. replay pointer != 0
