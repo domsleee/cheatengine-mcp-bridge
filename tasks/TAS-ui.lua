@@ -49,7 +49,7 @@ local tasState = ensureSymbol("tasState", 65536)    -- 64KB
 local tasCoords = ensureSymbol("tasCoords", 524288) -- 512KB
 local TAS_EVENT_LOG_BASE = 0xA000
 local TAS_EVENT_LOG_BYTES = 0x6000 -- 64KB state tail reserved for event log
-local TAS_22P_INPUT_SOURCE = 2      -- 2=event mode, 1=legacy mask mode fallback
+local TAS_22P_INPUT_SOURCE = 1      -- 1=WM live-mask (Cave 1B tracks real keyboard to +0x60, Cave 2 reads it; no eat)
 
 -- Zero tasState header
 for i = 0, 0x7F do
@@ -60,7 +60,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022402
+local TAS_CAVE_VERSION = 0x26022404
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -472,7 +472,7 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x48, 0)  -- anchor_z_bits (cleared for recording)
   writeInteger(tasState + 0x4C, 0)  -- rec_first_move (cleared for recording)
   writeInteger(tasState + 0x50, 0)  -- debug
-  writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE) -- event mode by default
+  writeInteger(tasState + 0x5C, 0)  -- rec_input_source: 0=buffer sample (natural keyboard)
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
   writeInteger(tasState + 0x64, 0)  -- rec_event_count reset
   writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
@@ -522,7 +522,9 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0x3C, -1) -- play_coords_index pending publish
   writeInteger(tasState + 0x40, -1) -- last_rec_offset dedup guard
   writeInteger(tasState + 0x44, -1) -- last_play_index dedup guard
-  writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE) -- event playback default
+  writeInteger(tasState + 0x5C, 1)  -- playback: mode 1 uses input[index] (no 1-frame shift)
+  writeInteger(tasState + 0x8C, 0)  -- play_buf_readback reset
+  writeInteger(tasState + 0x90, 0)  -- play_buf_mismatch reset
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
   writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
   writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
@@ -569,9 +571,19 @@ btnDump.OnClick = function()
   local eventOverflow = readInteger(tasState + 0x74) or 0
   local playEventMiss = readInteger(tasState + 0x78) or 0
   local playCoords = safeAddr("tasPlayCoords") or 0
-  local result = string.format(
-    "Recording: %d frames (%.2fs)  firstMove=%d  events=%d overflow=%d playEventMiss=%d\n\n",
+  local recInputSrc = readInteger(tasState + 0x5C) or -1
+  local diagBuf = readInteger(tasState + 0x84) or -1
+  local diagWm = readInteger(tasState + 0x88) or -1
+  local result = "============ BEGIN DUMP ============\n"
+  result = result .. string.format(
+    "Recording: %d frames (%.2fs)  firstMove=%d  events=%d overflow=%d playEventMiss=%d\n",
     count, count / 100.0, recFirstMove, eventCount, eventOverflow, playEventMiss
+  )
+  local playBufReadback = readInteger(tasState + 0x8C) or -1
+  local playBufMismatch = readInteger(tasState + 0x90) or -1
+  result = result .. string.format(
+    "recInputSrc=%d  lastDiagBuf=0x%02X  lastDiagWm=0x%02X  playBufMismatch=%d  lastReadback=0x%02X\n\n",
+    recInputSrc, diagBuf, diagWm, playBufMismatch, playBufReadback
   )
 
   -- Input transitions
@@ -648,6 +660,7 @@ btnDump.OnClick = function()
     end
   end
 
+  result = result .. "\n============ END DUMP ============\n"
   print(result)
   lblStatus.Caption = string.format("Dumped %d frames, %d transitions", count, transitions)
 end

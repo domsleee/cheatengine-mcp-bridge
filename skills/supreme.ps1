@@ -65,9 +65,14 @@ Log "Game process found (PID: $($proc.Id)). Waiting for window handle..."
 $hwnd = [IntPtr]::Zero
 $timeout = 10
 $elapsed = 0
+$savedPid = $proc.Id
 while ($elapsed -lt $timeout) {
-    $proc = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
-    if ($proc -and $proc.MainWindowHandle -ne [IntPtr]::Zero) {
+    $proc = Get-Process -Id $savedPid -ErrorAction SilentlyContinue
+    if (-not $proc) {
+        Log "ERROR: Game process $savedPid died while waiting for window handle"
+        exit 1
+    }
+    if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
         $hwnd = $proc.MainWindowHandle
         break
     }
