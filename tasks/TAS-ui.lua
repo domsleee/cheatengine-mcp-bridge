@@ -14,8 +14,8 @@
 --   5. Watch Drift numbers — should be 0.0000 if deterministic
 --
 -- Playback path in this UI:
---   Full WinMsg injection (method-22 style) from the Handle_OS_Messages hook
---   using inject_mode=2 in TAS-caves.asm.
+--   Diagnostic build currently defaults to mode-5 pre-pump PostMessage
+--   when TAS_MODE5_DIAG_PLAYBACK=true.
 -- ============================================================================
 
 -- Cleanup previous UI
@@ -49,7 +49,8 @@ local tasState = ensureSymbol("tasState", 65536)    -- 64KB
 local tasCoords = ensureSymbol("tasCoords", 524288) -- 512KB
 local TAS_EVENT_LOG_BASE = 0xA000
 local TAS_EVENT_LOG_BYTES = 0x6000 -- 64KB state tail reserved for event log
-local TAS_22P_INPUT_SOURCE = 1      -- 1=WM live-mask (Cave 1B tracks real keyboard to +0x60, Cave 2 reads it; no eat)
+local TAS_22P_INPUT_SOURCE = 6      -- 6=buffer+direct parity (race-context stable)
+local TAS_MODE5_DIAG_PLAYBACK = false -- keep stable default path (direct parity / source=6)
 
 -- Zero tasState header
 for i = 0, 0x7F do
@@ -60,7 +61,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022404
+local TAS_CAVE_VERSION = 0x26022421
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -103,7 +104,7 @@ local function cavesAlreadyInstalled()
   end
   return isJmpHooked(sg + 0x9E8F0) and
          isJmpHooked(sg + 0x13FE40) and
-         isJmpHooked(kernel + 0x4EF4) and
+         isJmpHooked(kernel + 0x497B) and
          isJmpHooked(w32 + 0x1830) and
          msgCap ~= 0 and
          ver == TAS_CAVE_VERSION
@@ -121,10 +122,14 @@ local function uninstallCavesBestEffort()
       writeBytes(sg + 0x13FE40, 0x55, 0x8B, 0xEC, 0x6A, 0xFF)
     end
     if kernel ~= 0 then
-      writeBytes(kernel + 0x4EF4, 0xE8, 0xE7, 0xFC, 0xFF, 0xFF)
+      writeBytes(kernel + 0x497B, 0xE8, 0x60, 0x02, 0x00, 0x00)
+      writeBytes(kernel + 0x4EF4, 0xE8, 0xE7, 0xFC, 0xFF, 0xFF) -- legacy hook site
+      writeBytes(kernel + 0x4BE0, 0x56, 0x8B, 0xF1, 0xE8, 0xC8, 0xFF, 0xFF, 0xFF)
     end
     if w32 ~= 0 then
       writeBytes(w32 + 0x1830, 0x56, 0x8B, 0xF1, 0x8B, 0x4C, 0x24, 0x08, 0x32, 0xC0)
+      writeBytes(w32 + 0x3940, 0x83, 0xEC, 0x08, 0x56, 0x8B, 0xF1)
+      writeBytes(w32 + 0x3980, 0x83, 0xEC, 0x08, 0x56, 0x8B, 0xF1)
     end
   end)
 
@@ -135,8 +140,11 @@ local function uninstallCavesBestEffort()
     "tasPlayCoords",
     "tasMsgCap",
     "tasMsgCapCave",
+    "tasDirectDownCave",
+    "tasDirectUpCave",
     "tasRecordCave",
-    "tasPumpCave"
+    "tasPumpCave",
+    "tasPumpEntryCave"
   }
   local lines = {}
   for _, s in ipairs(sym) do
@@ -236,7 +244,8 @@ writeInteger(tasState + 0x40, -1)  -- last_rec_offset dedup guard
 writeInteger(tasState + 0x44, -1)  -- last_play_index dedup guard
 writeInteger(tasState + 0x48, 0)   -- anchor_z_bits (movement detection)
 writeInteger(tasState + 0x4C, 0)   -- rec_first_move
-writeInteger(tasState + 0x5C, 0)   -- rec_input_source: 0=buffer sample (safe default)
+writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE)
+writeInteger(tasState + 0xD4, 0)   -- src1_wm_force_latch
 writeInteger(tasState + 0x60, 0)   -- rec_wm_live_mask
 writeInteger(tasState + 0x64, 0)   -- rec_event_count
 writeInteger(tasState + 0x68, 0)   -- play_event_pos
@@ -244,6 +253,22 @@ writeInteger(tasState + 0x6C, 0)   -- rec_dispatch_seq
 writeInteger(tasState + 0x70, -1)  -- rec_last_frame_seen
 writeInteger(tasState + 0x74, 0)   -- rec_event_overflow_count
 writeInteger(tasState + 0x78, 0)   -- play_event_miss_count
+writeInteger(tasState + 0x94, 0)   -- diag_post_transitions
+writeInteger(tasState + 0x98, 0)   -- diag_post_frames
+writeInteger(tasState + 0x9C, -1)  -- pre_frame_gate
+writeInteger(tasState + 0xA0, 0)   -- diag_pump_hits
+writeInteger(tasState + 0xA4, 0)   -- diag_mode5_wm_hits
+writeInteger(tasState + 0xA8, 0)   -- diag_mode5_last_msg
+writeInteger(tasState + 0xAC, 0)   -- diag_mode5_last_vk
+writeInteger(tasState + 0xB0, 0)   -- diag_mode5_last_ret
+writeInteger(tasState + 0xB4, 0)   -- diag_mode5_ret_hits
+writeInteger(tasState + 0xB8, 0)   -- diag_rec_wm_key_hits
+writeInteger(tasState + 0xBC, 0)   -- diag_rec_wm_eat_hits
+writeInteger(tasState + 0xC0, 0)   -- diag_direct_down_hits
+writeInteger(tasState + 0xC4, 0)   -- diag_direct_up_hits
+writeInteger(tasState + 0xC8, 0)   -- diag_direct_last_ret
+writeInteger(tasState + 0xCC, 0)   -- diag_direct_ret_hits
+writeInteger(tasState + 0xD0, 0)   -- diag_rec_wm_inject_bypass_hits
 local tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
 local function getReplayPtr()
@@ -472,7 +497,8 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x48, 0)  -- anchor_z_bits (cleared for recording)
   writeInteger(tasState + 0x4C, 0)  -- rec_first_move (cleared for recording)
   writeInteger(tasState + 0x50, 0)  -- debug
-  writeInteger(tasState + 0x5C, 0)  -- rec_input_source: 0=buffer sample (natural keyboard)
+  writeInteger(tasState + 0xD4, 0)  -- src1_wm_force_latch reset
+  writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE)
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
   writeInteger(tasState + 0x64, 0)  -- rec_event_count reset
   writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
@@ -480,6 +506,22 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x70, -1) -- rec_last_frame_seen reset
   writeInteger(tasState + 0x74, 0)  -- rec_event_overflow_count reset
   writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
+  writeInteger(tasState + 0x94, 0)  -- diag_post_transitions reset
+  writeInteger(tasState + 0x98, 0)  -- diag_post_frames reset
+  writeInteger(tasState + 0x9C, -1) -- pre_frame_gate reset
+  writeInteger(tasState + 0xA0, 0)  -- diag_pump_hits reset
+  writeInteger(tasState + 0xA4, 0)  -- diag_mode5_wm_hits reset
+  writeInteger(tasState + 0xA8, 0)  -- diag_mode5_last_msg reset
+  writeInteger(tasState + 0xAC, 0)  -- diag_mode5_last_vk reset
+  writeInteger(tasState + 0xB0, 0)  -- diag_mode5_last_ret reset
+  writeInteger(tasState + 0xB4, 0)  -- diag_mode5_ret_hits reset
+  writeInteger(tasState + 0xB8, 0)  -- diag_rec_wm_key_hits reset
+  writeInteger(tasState + 0xBC, 0)  -- diag_rec_wm_eat_hits reset
+  writeInteger(tasState + 0xC0, 0)  -- diag_direct_down_hits reset
+  writeInteger(tasState + 0xC4, 0)  -- diag_direct_up_hits reset
+  writeInteger(tasState + 0xC8, 0)  -- diag_direct_last_ret reset
+  writeInteger(tasState + 0xCC, 0)  -- diag_direct_ret_hits reset
+  writeInteger(tasState + 0xD0, 0)  -- diag_rec_wm_inject_bypass_hits reset
 
   releaseAllKeys()
   waitForRestart(function(_frame)
@@ -496,6 +538,22 @@ btnStop.OnClick = function()
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
   writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
   writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
+  writeInteger(tasState + 0x94, 0)  -- diag_post_transitions reset
+  writeInteger(tasState + 0x98, 0)  -- diag_post_frames reset
+  writeInteger(tasState + 0x9C, -1) -- pre_frame_gate reset
+  writeInteger(tasState + 0xA0, 0)  -- diag_pump_hits reset
+  writeInteger(tasState + 0xA4, 0)  -- diag_mode5_wm_hits reset
+  writeInteger(tasState + 0xA8, 0)  -- diag_mode5_last_msg reset
+  writeInteger(tasState + 0xAC, 0)  -- diag_mode5_last_vk reset
+  writeInteger(tasState + 0xB0, 0)  -- diag_mode5_last_ret reset
+  writeInteger(tasState + 0xB4, 0)  -- diag_mode5_ret_hits reset
+  writeInteger(tasState + 0xB8, 0)  -- diag_rec_wm_key_hits reset
+  writeInteger(tasState + 0xBC, 0)  -- diag_rec_wm_eat_hits reset
+  writeInteger(tasState + 0xC0, 0)  -- diag_direct_down_hits reset
+  writeInteger(tasState + 0xC4, 0)  -- diag_direct_up_hits reset
+  writeInteger(tasState + 0xC8, 0)  -- diag_direct_last_ret reset
+  writeInteger(tasState + 0xCC, 0)  -- diag_direct_ret_hits reset
+  writeInteger(tasState + 0xD0, 0)  -- diag_rec_wm_inject_bypass_hits reset
   lblStatus.Caption = "Status: STOPPED"
 end
 
@@ -504,6 +562,13 @@ btnPlay.OnClick = function()
   if count == 0 then
     lblStatus.Caption = "Status: NO RECORDING"
     return
+  end
+
+  local playInjectMode = 2
+  local playInputSource = TAS_22P_INPUT_SOURCE
+  if TAS_MODE5_DIAG_PLAYBACK then
+    playInjectMode = 1
+    playInputSource = 5
   end
 
   resetMaxDrift()
@@ -516,18 +581,31 @@ btnPlay.OnClick = function()
 
   writeInteger(tasState + 0x0C, 0)  -- playback position = 0
   writeInteger(tasState + 0x18, 0)  -- prev mask = 0
-  writeInteger(tasState + 0x30, 2)  -- full WinMsg mode
+  writeInteger(tasState + 0x30, playInjectMode)
   writeInteger(tasState + 0x34, -1) -- frame gate reset
   writeInteger(tasState + 0x38, -1) -- play_start_frame pending restart
   writeInteger(tasState + 0x3C, -1) -- play_coords_index pending publish
   writeInteger(tasState + 0x40, -1) -- last_rec_offset dedup guard
   writeInteger(tasState + 0x44, -1) -- last_play_index dedup guard
-  writeInteger(tasState + 0x5C, 1)  -- playback: mode 1 uses input[index] (no 1-frame shift)
+  writeInteger(tasState + 0x5C, playInputSource)
   writeInteger(tasState + 0x8C, 0)  -- play_buf_readback reset
   writeInteger(tasState + 0x90, 0)  -- play_buf_mismatch reset
   writeInteger(tasState + 0x60, 0)  -- rec_wm_live_mask reset
   writeInteger(tasState + 0x68, 0)  -- play_event_pos reset
   writeInteger(tasState + 0x78, 0)  -- play_event_miss_count reset
+  writeInteger(tasState + 0x94, 0)  -- diag_post_transitions reset
+  writeInteger(tasState + 0x98, 0)  -- diag_post_frames reset
+  writeInteger(tasState + 0x9C, -1) -- pre_frame_gate reset
+  writeInteger(tasState + 0xA0, 0)  -- diag_pump_hits reset
+  writeInteger(tasState + 0xA4, 0)  -- diag_mode5_wm_hits reset
+  writeInteger(tasState + 0xA8, 0)  -- diag_mode5_last_msg reset
+  writeInteger(tasState + 0xAC, 0)  -- diag_mode5_last_vk reset
+  writeInteger(tasState + 0xB0, 0)  -- diag_mode5_last_ret reset
+  writeInteger(tasState + 0xB4, 0)  -- diag_mode5_ret_hits reset
+  writeInteger(tasState + 0xC0, 0)  -- diag_direct_down_hits reset
+  writeInteger(tasState + 0xC4, 0)  -- diag_direct_up_hits reset
+  writeInteger(tasState + 0xC8, 0)  -- diag_direct_last_ret reset
+  writeInteger(tasState + 0xCC, 0)  -- diag_direct_ret_hits reset
 
   -- Movement-detection alignment: find first frame where Z changes in recording
   local recFirstMove = -1
@@ -560,7 +638,11 @@ btnPlay.OnClick = function()
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
-    lblStatus.Caption = "Status: PLAYING"
+    if TAS_MODE5_DIAG_PLAYBACK then
+      lblStatus.Caption = "Status: PLAYING (mode5 diag)"
+    else
+      lblStatus.Caption = "Status: PLAYING"
+    end
   end)
 end
 
@@ -574,6 +656,24 @@ btnDump.OnClick = function()
   local recInputSrc = readInteger(tasState + 0x5C) or -1
   local diagBuf = readInteger(tasState + 0x84) or -1
   local diagWm = readInteger(tasState + 0x88) or -1
+  local diagPostTransitions = readInteger(tasState + 0x94) or 0
+  local diagPostFrames = readInteger(tasState + 0x98) or 0
+  local diagPreFrameGate = readInteger(tasState + 0x9C) or -1
+  local diagPumpHits = readInteger(tasState + 0xA0) or 0
+  local diagMode5WmHits = readInteger(tasState + 0xA4) or 0
+  local diagMode5LastMsg = readInteger(tasState + 0xA8) or 0
+  local diagMode5LastVk = readInteger(tasState + 0xAC) or 0
+  local diagMode5LastRet = readInteger(tasState + 0xB0) or 0
+  local diagMode5RetHits = readInteger(tasState + 0xB4) or 0
+  local diagRecWmHits = readInteger(tasState + 0xB8) or 0
+  local diagRecWmEatHits = readInteger(tasState + 0xBC) or 0
+  local diagRecWmInjectBypassHits = readInteger(tasState + 0xD0) or 0
+  local diagRecWmLeakHits = diagRecWmHits - diagRecWmEatHits - diagRecWmInjectBypassHits
+  if diagRecWmLeakHits < 0 then diagRecWmLeakHits = 0 end
+  local diagDirectDownHits = readInteger(tasState + 0xC0) or 0
+  local diagDirectUpHits = readInteger(tasState + 0xC4) or 0
+  local diagDirectLastRet = readInteger(tasState + 0xC8) or 0
+  local diagDirectRetHits = readInteger(tasState + 0xCC) or 0
   local result = "============ BEGIN DUMP ============\n"
   result = result .. string.format(
     "Recording: %d frames (%.2fs)  firstMove=%d  events=%d overflow=%d playEventMiss=%d\n",
@@ -582,8 +682,20 @@ btnDump.OnClick = function()
   local playBufReadback = readInteger(tasState + 0x8C) or -1
   local playBufMismatch = readInteger(tasState + 0x90) or -1
   result = result .. string.format(
-    "recInputSrc=%d  lastDiagBuf=0x%02X  lastDiagWm=0x%02X  playBufMismatch=%d  lastReadback=0x%02X\n\n",
+    "recInputSrc=%d  lastDiagBuf=0x%02X  lastDiagWm=0x%02X  playBufMismatch=%d  lastReadback=0x%02X\n",
     recInputSrc, diagBuf, diagWm, playBufMismatch, playBufReadback
+  )
+  result = result .. string.format(
+    "mode5Diag: pumpHits=%d  postFrames=%d  postTransitions=%d  preFrameGate=%d  wmHits=%d  lastMsg=0x%X  lastVk=0x%X  lastRet=0x%X  retHits=%d\n\n",
+    diagPumpHits, diagPostFrames, diagPostTransitions, diagPreFrameGate, diagMode5WmHits, diagMode5LastMsg, diagMode5LastVk, diagMode5LastRet, diagMode5RetHits
+  )
+  result = result .. string.format(
+    "recWmDiag: wmKeyHits=%d  eatHits=%d  injectBypassHits=%d  leakHits=%d\n\n",
+    diagRecWmHits, diagRecWmEatHits, diagRecWmInjectBypassHits, diagRecWmLeakHits
+  )
+  result = result .. string.format(
+    "directDiag: downHits=%d  upHits=%d  lastRet=0x%X  retHits=%d\n\n",
+    diagDirectDownHits, diagDirectUpHits, diagDirectLastRet, diagDirectRetHits
   )
 
   -- Input transitions
@@ -607,27 +719,39 @@ btnDump.OnClick = function()
     local maxD, maxI = 0, -1
     local firstD = -1
     local fm = math.max(0, recFirstMove)
+    local lastPlayIndex = readInteger(tasState + 0x44) or -1
+    local driftEnd = count - 1
+    if lastPlayIndex >= fm and lastPlayIndex < driftEnd then
+      driftEnd = lastPlayIndex
+    end
 
     -- Scan for drift
-    for i = fm, count - 1 do
-      local rx = readFloat(tasCoords + i*12) or 0
-      local ry = readFloat(tasCoords + i*12+4) or 0
-      local rz = readFloat(tasCoords + i*12+8) or 0
-      local px = readFloat(playCoords + i*12) or 0
-      local py = readFloat(playCoords + i*12+4) or 0
-      local pz = readFloat(playCoords + i*12+8) or 0
-      local dx,dy,dz = px-rx, py-ry, pz-rz
-      local d = math.sqrt(dx*dx + dy*dy + dz*dz)
-      if d > 1e-6 and firstD < 0 then firstD = i end
-      if d > maxD then maxD = d; maxI = i end
+    if driftEnd >= fm then
+      for i = fm, driftEnd do
+        local rx = readFloat(tasCoords + i*12) or 0
+        local ry = readFloat(tasCoords + i*12+4) or 0
+        local rz = readFloat(tasCoords + i*12+8) or 0
+        local px = readFloat(playCoords + i*12) or 0
+        local py = readFloat(playCoords + i*12+4) or 0
+        local pz = readFloat(playCoords + i*12+8) or 0
+        local dx,dy,dz = px-rx, py-ry, pz-rz
+        local d = math.sqrt(dx*dx + dy*dy + dz*dz)
+        if d > 1e-6 and firstD < 0 then firstD = i end
+        if d > maxD then maxD = d; maxI = i end
+      end
+    else
+      firstD = -1
+      maxD = 0
+      maxI = -1
     end
 
     result = result .. string.format("\nDrift: firstDrift=%d  maxDrift=%.9f at frame %d\n", firstD, maxD, maxI)
+    result = result .. string.format("DriftWindow: firstMove=%d  lastPlayIndex=%d  comparedEnd=%d\n", fm, lastPlayIndex, driftEnd)
 
     -- Show detail around first drift and at regular intervals
     if firstD > 0 then
       result = result .. "\n-- Around first drift --\n"
-      for i = math.max(fm, firstD - 2), math.min(firstD + 5, count - 1) do
+      for i = math.max(fm, firstD - 2), math.min(firstD + 5, driftEnd) do
         local rx = readFloat(tasCoords + i*12) or 0
         local ry = readFloat(tasCoords + i*12+4) or 0
         local rz = readFloat(tasCoords + i*12+8) or 0
@@ -644,19 +768,21 @@ btnDump.OnClick = function()
 
     -- Sample at intervals
     result = result .. "\n-- Sampled positions --\n"
-    local step = math.max(1, math.floor((count - fm) / 20))
-    for i = fm, count - 1, step do
-      local rx = readFloat(tasCoords + i*12) or 0
-      local ry = readFloat(tasCoords + i*12+4) or 0
-      local rz = readFloat(tasCoords + i*12+8) or 0
-      local px = readFloat(playCoords + i*12) or 0
-      local py = readFloat(playCoords + i*12+4) or 0
-      local pz = readFloat(playCoords + i*12+8) or 0
-      local dx,dy,dz = px-rx, py-ry, pz-rz
-      local d = math.sqrt(dx*dx + dy*dy + dz*dz)
-      local b = readBytes(tasState + 0x100 + i, 1) or 0
-      result = result .. string.format("  [%d] %s d=%.6f  rec=(%.2f,%.2f,%.4f) play=(%.2f,%.2f,%.4f)\n",
-        i, bitmaskToString(b), d, rx,ry,rz, px,py,pz)
+    if driftEnd >= fm then
+      local step = math.max(1, math.floor((driftEnd - fm + 1) / 20))
+      for i = fm, driftEnd, step do
+        local rx = readFloat(tasCoords + i*12) or 0
+        local ry = readFloat(tasCoords + i*12+4) or 0
+        local rz = readFloat(tasCoords + i*12+8) or 0
+        local px = readFloat(playCoords + i*12) or 0
+        local py = readFloat(playCoords + i*12+4) or 0
+        local pz = readFloat(playCoords + i*12+8) or 0
+        local dx,dy,dz = px-rx, py-ry, pz-rz
+        local d = math.sqrt(dx*dx + dy*dy + dz*dz)
+        local b = readBytes(tasState + 0x100 + i, 1) or 0
+        result = result .. string.format("  [%d] %s d=%.6f  rec=(%.2f,%.2f,%.4f) play=(%.2f,%.2f,%.4f)\n",
+          i, bitmaskToString(b), d, rx,ry,rz, px,py,pz)
+      end
     end
   end
 

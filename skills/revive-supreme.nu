@@ -12,5 +12,6 @@ if not ($supreme_ps1 | path exists) {
   error make { msg: $"supreme.ps1 not found at ($supreme_ps1)" }
 }
 
+http get http://localhost:6680/kill-ce
 pwsh -NoProfile -File $supreme_ps1
 http get http://localhost:6680/restart-ce

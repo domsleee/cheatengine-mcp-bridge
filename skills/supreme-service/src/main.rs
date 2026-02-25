@@ -320,18 +320,39 @@ fn launch_ce_in_user_session(cmd_line: &str) -> Result<u32, String> {
 
 #[get("/")]
 async fn index() -> impl Responder {
-    HttpResponse::Ok().content_type("text/html").body(
+    HttpResponse::Ok().content_type("text/html").body(format!(
         r#"<!DOCTYPE html>
 <html>
 <head><title>Supreme Service</title></head>
 <body>
-<h1>Supreme Service</h1>
+<h1>Supreme Service <small>v{version}</small></h1>
+<p>Local control plane for the Supreme Snowboarding TAS project.
+Manages Cheat Engine lifecycle so scripts and the MCP bridge can
+recover from crashes without manual intervention.</p>
 <ul>
-  <li><a href="/restart-ce">/restart-ce</a> - Kill all CE instances, then launch CE with admin permissions and supreme.ct (auto-attaches to Supreme.exe, loads MCP bridge) or bare if not found</li>
+  <li><a href="/restart-ce">/restart-ce</a> &mdash; kill all CE instances, then relaunch with admin privileges and <code>supreme.ct</code> (auto-attaches to Supreme.exe, loads MCP bridge)</li>
+  <li><a href="/kill-ce">/kill-ce</a> &mdash; kill all CE instances if any exist, without relaunching</li>
 </ul>
 </body>
 </html>"#,
-    )
+        version = env!("CARGO_PKG_VERSION"),
+    ))
+}
+
+#[get("/kill-ce")]
+async fn kill_ce() -> impl Responder {
+    let start = Instant::now();
+    let (killed, kill_log) = kill_all_ce();
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+
+    if killed > 0 {
+        HttpResponse::Ok().body(format!(
+            "OK - killed {killed} instance(s): [{}] in {ms:.0}ms",
+            kill_log.join(", ")
+        ))
+    } else {
+        HttpResponse::Ok().body("OK - no CE instances found")
+    }
 }
 
 #[get("/restart-ce")]
@@ -368,7 +389,7 @@ async fn restart_ce() -> impl Responder {
 // ---------------------------------------------------------------------------
 
 async fn run_server(shutdown: tokio::sync::oneshot::Receiver<()>) -> std::io::Result<()> {
-    let server = HttpServer::new(|| App::new().service(index).service(restart_ce))
+    let server = HttpServer::new(|| App::new().service(index).service(restart_ce).service(kill_ce))
         .bind(("127.0.0.1", 6680))?
         .run();
 
@@ -527,7 +548,7 @@ fn do_install() -> anyhow::Result<()> {
     service.update_failure_actions(failure_actions)?;
     service.set_failure_actions_on_non_crash_failures(true)?;
     service.set_description(
-        "Provides localhost:6680/restart-ce to kill all CE instances and relaunch CE with admin permissions and supreme.ct (auto-attaches to Supreme.exe, loads ce_mcp_bridge.lua for AI-driven reverse engineering).",
+        "Local control plane for the Supreme Snowboarding TAS project. Manages Cheat Engine lifecycle so scripts and the MCP bridge can recover from crashes without manual intervention. Endpoints: /restart-ce (kill + relaunch CE with supreme.ct), /kill-ce (kill CE without relaunch).",
     )?;
 
     println!("Starting service...");

@@ -3039,13 +3039,18 @@ local function computeRecFirstMove(tasCoords, count)
   return -1
 end
 
-local function compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, count, epsilon)
+local function compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, count, epsilon, lastPlayIndex)
   local eps = (type(epsilon) == "number") and epsilon or 0.0001
   local firstMove = readInteger(tasState + 0x4C) or -1
   local fm = math.max(0, firstMove)
+  local scanEnd = count - 1
+  if type(lastPlayIndex) == "number" and lastPlayIndex >= fm and lastPlayIndex < scanEnd then
+    scanEnd = lastPlayIndex
+  end
   local out = {
     count = count,
     firstMove = firstMove,
+    scanEnd = scanEnd,
     firstDrift = -1,
     maxDrift = 0.0,
     maxDriftFrame = -1,
@@ -3064,7 +3069,7 @@ local function compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, 
     end
   end
 
-  for i = fm, count - 1 do
+  for i = fm, scanEnd do
     local rx = readFloat(tasCoords + i * 12) or 0
     local ry = readFloat(tasCoords + i * 12 + 4) or 0
     local rz = readFloat(tasCoords + i * 12 + 8) or 0
@@ -5195,47 +5200,18 @@ end
 
 local f = createForm(false)
 inputLabForm = f
-f.Caption = "Input Deep-Dive Tester"
-f.Width = 1000
-f.Height = 690
+f.Caption = "TAS Zero-Drift Tester"
+f.Width = 720
+f.Height = 560
 f.Position = "poScreenCenter"
 
-local lbl = createLabel(f)
-lbl.Left = 10
-lbl.Top = 10
-lbl.Width = 970
-
-local function refreshHeader()
-  lbl.Caption = string.format(
-    "Window[%s]: %d..%d (hold=%d), settle: %d, repeat cadence: 1/%d frames. Each run restarts with F5.",
-    WINDOW_USE_ABSOLUTE_FRAME and "abs" or "relative",
-    HOLD_START_DELAY_FRAMES,
-    HOLD_START_DELAY_FRAMES + HOLD_FRAMES - 1,
-    HOLD_FRAMES,
-    SETTLE_FRAMES,
-    POST_REPEAT_EVERY_N_FRAMES
-  )
-end
-
-refreshHeader()
-
-local lbMethods = createListBox(f)
-lbMethods.Left = 10
-lbMethods.Top = 35
-lbMethods.Width = 420
-lbMethods.Height = 430
-for _, m in ipairs(methods) do
-  lbMethods.Items.add(m.label)
-end
-lbMethods.ItemIndex = 0
-
 local memo = createMemo(f)
-memo.Left = 440
-memo.Top = 35
-memo.Width = 540
-memo.Height = 560
+memo.Left = 10
+memo.Top = 220
+memo.Width = 700
+memo.Height = 330
 memo.ScrollBars = "ssVertical"
-memo.Lines.add("Input deep-dive log")
+memo.Lines.add("TAS zero-drift tester ready")
 
 local function logLine(msg)
   print(msg)
@@ -5450,70 +5426,135 @@ local function compareRunFrameRange(aStats, bStats, startFrame, endFrame, epsilo
   return out
 end
 
-local btnRunSelected = createButton(f)
-btnRunSelected.Left = 10
-btnRunSelected.Top = 480
-btnRunSelected.Width = 130
-btnRunSelected.Height = 34
-btnRunSelected.Caption = "Run Selected"
+-- ============================================================================
+-- Zero-Drift Test Definitions
+-- ============================================================================
+local zeroDriftTests = {
+  {
+    id = "22P",
+    label = "22P: L->N->R->N (mask)",
+    run = function(sf, ef, eps, log)
+      return inputLabApi.run22PRecordPlayMulti(sf, ef, eps, log,
+        { recordMode = "mask", playMode = "mask" })
+    end
+  },
+  {
+    id = "22P-event",
+    label = "22P: L->N->R->N (event)",
+    run = function(sf, ef, eps, log)
+      return inputLabApi.run22PRecordPlayMulti(sf, ef, eps, log,
+        { recordMode = "event", playMode = "event" })
+    end
+  },
+  {
+    id = "23",
+    label = "23: Fwd/FwdL/FwdR/FwdShiftL/FwdShiftR",
+    run = function(sf, ef, eps, log)
+      return inputLabApi.run23(sf, ef, eps, log)
+    end
+  },
+  {
+    id = "24",
+    label = "24: Left+Jump+Shift+Up combo",
+    run = function(sf, ef, eps, log)
+      return inputLabApi.run24(sf, ef, eps, log)
+    end
+  }
+}
 
-local btnRunAll = createButton(f)
-btnRunAll.Left = 150
-btnRunAll.Top = 480
-btnRunAll.Width = 130
-btnRunAll.Height = 34
-btnRunAll.Caption = "Run Safe"
+-- ============================================================================
+-- UI: Test rows with Run / status / Run Until Fail
+-- ============================================================================
+local COLOR_PASS = 0x00CC00
+local COLOR_FAIL = 0x0000FF
+local COLOR_IDLE = 0xC0C0C0
+local COLOR_RUNNING = 0xFFCC00
 
-local btnRunRisky = createButton(f)
-btnRunRisky.Left = 150
-btnRunRisky.Top = 520
-btnRunRisky.Width = 130
-btnRunRisky.Height = 34
-btnRunRisky.Caption = "Run Risky"
+local testRows = {}
+local ROW_START_Y = 10
+local ROW_HEIGHT = 40
+local ROW_GAP = 6
 
-local btnRunVerify = createButton(f)
-btnRunVerify.Left = 10
-btnRunVerify.Top = 520
-btnRunVerify.Width = 130
-btnRunVerify.Height = 34
-btnRunVerify.Caption = "Run & Verify"
+for i, test in ipairs(zeroDriftTests) do
+  local y = ROW_START_Y + (i - 1) * (ROW_HEIGHT + ROW_GAP)
 
-local btnStop = createButton(f)
-btnStop.Left = 290
-btnStop.Top = 480
-btnStop.Width = 130
-btnStop.Height = 34
-btnStop.Caption = "Stop"
+  local status = createPanel(f)
+  status.Left = 10
+  status.Top = y
+  status.Width = 18
+  status.Height = ROW_HEIGHT
+  status.Color = COLOR_IDLE
+  status.BevelOuter = "bvNone"
 
-local btnRunFullWm = createButton(f)
-btnRunFullWm.Left = 290
-btnRunFullWm.Top = 520
-btnRunFullWm.Width = 130
-btnRunFullWm.Height = 34
-btnRunFullWm.Caption = "Run #22"
+  local testLabel = createLabel(f)
+  testLabel.Left = 34
+  testLabel.Top = y + 2
+  testLabel.Width = 280
+  testLabel.Caption = test.label
+  testLabel.Font.Size = 10
 
-local btnInspect = createButton(f)
-btnInspect.Left = 10
-btnInspect.Top = 560
-btnInspect.Width = 410
-btnInspect.Height = 32
-btnInspect.Caption = "Inspect Current Input Chain"
+  local statusLbl = createLabel(f)
+  statusLbl.Left = 34
+  statusLbl.Top = y + 22
+  statusLbl.Width = 280
+  statusLbl.Caption = ""
+  statusLbl.Font.Size = 8
+
+  local btnRun = createButton(f)
+  btnRun.Left = 320
+  btnRun.Top = y
+  btnRun.Width = 90
+  btnRun.Height = ROW_HEIGHT
+  btnRun.Caption = "Run"
+
+  local btnRepeat = createButton(f)
+  btnRepeat.Left = 416
+  btnRepeat.Top = y
+  btnRepeat.Width = 130
+  btnRepeat.Height = ROW_HEIGHT
+  btnRepeat.Caption = "Run Until Fail"
+
+  testRows[i] = {
+    test = test,
+    status = status,
+    statusLbl = statusLbl,
+    btnRun = btnRun,
+    btnRepeat = btnRepeat,
+    passCount = 0,
+    failCount = 0
+  }
+end
+
+local sideX = 560
+local btnStopAll = createButton(f)
+btnStopAll.Left = sideX
+btnStopAll.Top = ROW_START_Y
+btnStopAll.Width = 140
+btnStopAll.Height = 36
+btnStopAll.Caption = "Stop"
 
 local btnClearLog = createButton(f)
-btnClearLog.Left = 10
-btnClearLog.Top = 600
-btnClearLog.Width = 410
-btnClearLog.Height = 30
+btnClearLog.Left = sideX
+btnClearLog.Top = ROW_START_Y + 42
+btnClearLog.Width = 140
+btnClearLog.Height = 36
 btnClearLog.Caption = "Clear Log"
 
-local btnRun22PRecPlay = createButton(f)
-btnRun22PRecPlay.Left = 10
-btnRun22PRecPlay.Top = 635
-btnRun22PRecPlay.Width = 410
-btnRun22PRecPlay.Height = 30
-btnRun22PRecPlay.Caption = "Run 22P REC->PLAY Diagnostic"
+local btnRunAllTests = createButton(f)
+btnRunAllTests.Left = sideX
+btnRunAllTests.Top = ROW_START_Y + 84
+btnRunAllTests.Width = 140
+btnRunAllTests.Height = 36
+btnRunAllTests.Caption = "Run All"
 
-btnStop.OnClick = function()
+local btnRunAllRepeat = createButton(f)
+btnRunAllRepeat.Left = sideX
+btnRunAllRepeat.Top = ROW_START_Y + 126
+btnRunAllRepeat.Width = 140
+btnRunAllRepeat.Height = 36
+btnRunAllRepeat.Caption = "All Until Fail"
+
+btnStopAll.OnClick = function()
   stopRequested = true
   logLine("Stop requested")
 end
@@ -5522,431 +5563,93 @@ btnClearLog.OnClick = function()
   memo.Lines.clear()
 end
 
-btnRun22PRecPlay.OnClick = function()
+local zdSf = HOLD_START_DELAY_FRAMES
+local zdEf = HOLD_START_DELAY_FRAMES + HOLD_FRAMES - 1
+local zdEps = 0.0001
+
+local function runOneTest(row)
   if running then
-    logLine("Run blocked: already running")
-    return
-  end
-  if not inputLabApi or type(inputLabApi.run22PRecordPlayMulti) ~= "function" then
-    logLine("22P REC->PLAY API unavailable")
-    return
+    logLine("Blocked: already running")
+    return false
   end
   running = true
   stopRequested = false
-  local startFrame = HOLD_START_DELAY_FRAMES
-  local endFrame = HOLD_START_DELAY_FRAMES + HOLD_FRAMES - 1
-  local ok, res = inputLabApi.run22PRecordPlayMulti(startFrame, endFrame, 0.0001, logLine)
+  row.status.Color = COLOR_RUNNING
+  row.statusLbl.Caption = "running..."
+  if processMessages then processMessages() end
+
+  local ok, res = row.test.run(zdSf, zdEf, zdEps, logLine)
   running = false
-  stopRequested = false
-  if not ok then
-    logLine("22P REC->PLAY FAILED: " .. tostring(res))
-    return
-  end
-  local summary = (type(res) == "table" and res.summary) or tostring(res)
-  logLine("22P REC->PLAY: " .. tostring(summary))
-  if type(res) == "table" then
-    logLine(string.format(
-      "Diagnostics: recStart=%d recMode=%s playMode=%s recMis=%d firstRecMis=%d playMis=%d firstPlayMis=%d observedSamples=%d ev=%d of=%d evMiss=%d",
-      res.recordStartFrame or -1,
-      tostring(res.recordMode or "n/a"),
-      tostring(res.playMode or "n/a"),
-      res.expectedVsRecordedMismatches or 0,
-      res.firstExpectedRecordedMismatch or -1,
-      res.observedVsRecordedMismatches or 0,
-      res.firstObservedRecordedMismatch or -1,
-      res.observedSamples or 0,
-      res.eventCount or 0,
-      res.eventOverflowCount or 0,
-      res.playEventMissCount or 0
-    ))
-    if type(res.firstEventDelta) == "table" then
-      local d = res.firstEventDelta
-      logLine(string.format(
-        "First event delta (inferred): rec=(f%d,s%d) play=(f%d,s%d) d=(%d,%d) recIdx=%d playIdx=%d",
-        d.recFrame or -1,
-        d.recSeq or -1,
-        d.playFrame or -1,
-        d.playSeq or -1,
-        d.frameDelta or 0,
-        d.seqDelta or 0,
-        d.recIndex or -1,
-        d.playIndex or -1
-      ))
-    end
-    if type(res.edgeAttribution) == "table" and #res.edgeAttribution > 0 then
-      logLine("Edge attribution (first 16):")
-      for i = 1, math.min(16, #res.edgeAttribution) do
-        local e = res.edgeAttribution[i]
-        logLine(string.format(
-          "  edge[%d] bit=0x%02X down=%d rec=(f%d,s%d) play=(f%d,s%d) flip=%d move=%d",
-          e.edgeId or (i - 1),
-          e.bitMask or 0,
-          e.isDown or 0,
-          e.recFrame or -1,
-          e.recSeq or -1,
-          e.playFrame or -1,
-          e.playSeq or -1,
-          e.bufferFlipFrame or -1,
-          e.motionResponseFrame or -1
-        ))
-      end
-    end
-    if type(res.recordedTransitions) == "table" and #res.recordedTransitions > 0 then
-      logLine("Recorded transitions:")
-      for _, t in ipairs(res.recordedTransitions) do
-        logLine(string.format("  rec[%d] mask=0x%02X", t.frame or -1, t.mask or 0))
-      end
-    end
-    if type(res.driftNeighborhood) == "table" and #res.driftNeighborhood > 0 then
-      logLine("Drift neighborhood:")
-      for _, d in ipairs(res.driftNeighborhood) do
-        logLine(string.format(
-          "  f=%d rec=0x%02X obs=%s drift=%.9f dXYZ=(%.6f,%.6f,%.6f)",
-          d.frame or -1,
-          d.recMask or 0,
-          (type(d.obsMask) == "number") and string.format("0x%02X", d.obsMask) or "n/a",
-          d.drift or 0,
-          d.dx or 0,
-          d.dy or 0,
-          d.dz or 0
-        ))
-      end
-    end
-    if type(res.driftEdgeAttribution) == "table" then
-      local a = res.driftEdgeAttribution
-      logLine(string.format(
-        "Drift-edge attribution: firstDrift=%d nearestAny=%s@%d d=%d changed=0x%02X nearestDown=%d d=%d bits=0x%02X nearestUp=%d d=%d bits=0x%02X",
-        a.firstDrift or -1,
-        tostring(a.nearestAnyKind or "none"),
-        a.nearestAnyFrame or -1,
-        a.nearestAnyDelta or -1,
-        a.nearestAnyChanged or 0,
-        a.nearestDownFrame or -1,
-        a.nearestDownDelta or -1,
-        a.nearestDownBits or 0,
-        a.nearestUpFrame or -1,
-        a.nearestUpDelta or -1,
-        a.nearestUpBits or 0
-      ))
-    end
-    if type(res.turnTiming) == "table" and #res.turnTiming > 0 then
-      logLine("Turn timing (LEFT/RIGHT response):")
-      for _, t in ipairs(res.turnTiming) do
-        logLine(string.format(
-          "  tr=%d mask=0x%02X recResp=%d playResp=%d lag=%d recYaw=%.6f playYaw=%.6f recSpd=%.6f playSpd=%.6f",
-          t.transitionFrame or -1,
-          t.mask or 0,
-          t.recRespFrame or -1,
-          t.playRespFrame or -1,
-          t.lagFrames or -9999,
-          t.recRespYaw or 0,
-          t.playRespYaw or 0,
-          t.recSpeed or 0,
-          t.playSpeed or 0
-        ))
-      end
-    end
-  end
-end
 
-btnInspect.OnClick = function()
-  local ctx, err = acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC, false)
-  if not ctx then
-    logLine("Inspect failed: " .. tostring(err))
-    return
-  end
-  local fr = readFrameCounter(ctx)
-  local px, py, pz = readPos(ctx)
-  logLine(string.format("inputObj=0x%X keyboard=0x%X buffer=0x%X replay=0x%X player=0x%X frame=%d hwnd=0x%X posSrc=%s hasPos=%s pos=(%.3f, %.3f, %.3f)",
-    ctx.inputObj, ctx.keyboard, ctx.buffer, ctx.replay, ctx.player, fr, ctx.hwnd,
-    tostring(ctx.posSource), tostring(ctx.hasPos), px, py, pz))
-  local remapSlot = readInteger(ctx.inputObj + 0x30 + (KEY_LEFT.game_code * 4)) or 0
-  logLine(string.format("handlers: wmDown=0x%X wmUp=0x%X dispatch=0x%X remapWrite=0x%X replaySrc=%s remap[0x%X]=%d",
-    ctx.wmDown, ctx.wmUp, ctx.dispatch, ctx.remapWrite, tostring(ctx.replaySource), KEY_LEFT.game_code, remapSlot))
-  local rawWin = getRawFrameWindow()
-  logLine(string.format("rawFrameWindow: enabled=%s key=0x%X range=%d..%d replayStorage=0x%X",
-    tostring(rawWin.enabled), rawWin.key or 0, rawWin.startFrame or 0, rawWin.endFrame or 0, rawWin.replayStorageAddr or 0))
-  local rawWmWin = getRawWmFrameWindow()
-  logLine(string.format("rawWmFrameWindow: enabled=%s mode=%d mask=0x%X range=%d..%d replayStorage=0x%X msgCap=0x%X prev/desired/inCall/entries/path=%d/%d/%d/%d/%d",
-    tostring(rawWmWin.enabled), rawWmWin.mode or 0, rawWmWin.mask or 0, rawWmWin.startFrame or 0, rawWmWin.endFrame or 0,
-    rawWmWin.replayStorageAddr or 0, rawWmWin.msgCapAddr or 0, rawWmWin.prev or 0, rawWmWin.desired or 0,
-    rawWmWin.inCall or 0, rawWmWin.entryCount or 0, rawWmWin.lastPath or 0))
-  local pumpWin = getPumpFrameWindow()
-  logLine(string.format("pumpFrameWindow: enabled=%s mode=%d range=%d..%d replayStorage=0x%X force/prev/desired/entries=%d/%d/%d/%d",
-    tostring(pumpWin.enabled), pumpWin.mode or 0, pumpWin.startFrame or 0, pumpWin.endFrame or 0,
-    pumpWin.replayStorageAddr or 0, pumpWin.force or 0, pumpWin.prev or 0, pumpWin.desired or 0, pumpWin.entryCount or 0))
-  local snap = select(1, getReplayHookSnapshot())
-  if snap then
-    logLine(string.format("replayHook: hook=0x%X cave=0x%X storage=0x%X replay=0x%X",
-      snap.hook or 0, snap.cave or 0, snap.storage or 0, snap.replay or 0))
-  end
-end
-
-local function runMethodWithHooks(method)
-  if running then return nil, "already running" end
-  running = true
-  stopRequested = false
-
-  local hookErr = nil
-  if not SAFE_MODE_NO_HOOKS then
-    local ok, err = ensureReplayCaptureHook()
-    if not ok then
-      running = false
-      stopRequested = false
-      return nil, "Replay hook error: " .. tostring(err)
+  if ok then
+    local drift = "?"
+    if type(res) == "table" and res.summary then
+      drift = res.summary:match("maxDrift=([%d%.]+)") or "?"
     end
-    if err then
-      hookErr = tostring(err)
+    local isZero = (drift == "0.000000000")
+    if isZero then
+      row.passCount = row.passCount + 1
+      row.status.Color = COLOR_PASS
+      row.statusLbl.Caption = string.format("PASS drift=%s  (%d pass, %d fail)", drift, row.passCount, row.failCount)
+      logLine(string.format("PASS %s: drift=%s [%d/%d]", row.test.id, drift, row.passCount, row.passCount + row.failCount))
+    else
+      row.failCount = row.failCount + 1
+      row.status.Color = COLOR_FAIL
+      row.statusLbl.Caption = string.format("FAIL drift=%s  (%d pass, %d fail)", drift, row.passCount, row.failCount)
+      logLine(string.format("FAIL %s: drift=%s [%d/%d]", row.test.id, drift, row.passCount, row.passCount + row.failCount))
     end
+    return isZero
   else
-    hookErr = "safe mode: replay hook skipped"
+    row.failCount = row.failCount + 1
+    row.status.Color = COLOR_FAIL
+    row.statusLbl.Caption = string.format("ERROR (%d pass, %d fail)", row.passCount, row.failCount)
+    logLine(string.format("FAIL %s: %s", row.test.id, tostring(res)))
+    return false
   end
-
-  pcall(ensureWmThisCaptureHook)
-  pcall(ensureWinMsgHook)
-
-  local stats, err = runMethod(method)
-  running = false
-  stopRequested = false
-
-  if not stats then
-    return nil, tostring(err)
-  end
-  if hookErr then
-    stats.hookNote = hookErr
-  end
-  return stats, nil
 end
 
-local function executeMethodList(indexes)
-  if running then return end
-  running = true
-  stopRequested = false
-
-  local hookErr = nil
-  if not SAFE_MODE_NO_HOOKS then
-    local ok, err = ensureReplayCaptureHook()
-    if not ok then
-      logLine("Replay hook error: " .. tostring(err))
-      running = false
+local function runTestUntilFail(row)
+  while not stopRequested do
+    if processMessages then processMessages() end
+    local passed = runOneTest(row)
+    if not passed then
+      logLine(string.format("%s: stopped after %d passes, %d fails", row.test.id, row.passCount, row.failCount))
       return
     end
-    if err then
-      logLine("Replay hook note: " .. tostring(err))
-    end
-  else
-    hookErr = "safe mode: replay hook skipped"
-    logLine("Replay hook note: " .. hookErr)
-  end
-
-  for _, idx in ipairs(indexes) do
-    if stopRequested then break end
-    local m = methods[idx]
-    if not m then break end
-
-    logLine("------------------------------------------------------------")
-    logLine("Running: " .. m.label)
-
-    local stats, err = runMethod(m)
-    if stats then
-      logLine(formatStats(stats))
-    else
-      logLine("FAILED: " .. tostring(err))
-    end
-  end
-
-  running = false
-  stopRequested = false
-  logLine("Done")
-end
-
-local function runAndVerifyMethod(index, epsilon)
-  if running then
-    return nil, "already running"
-  end
-
-  local method = methods[index]
-  if not method then
-    return nil, "method index out of range"
-  end
-  if method.id == "baseline_none" then
-    return nil, "select a non-baseline method"
-  end
-
-  local baselineMethod = nil
-  for _, m in ipairs(methods) do
-    if m.id == "baseline_none" then
-      baselineMethod = m
-      break
-    end
-  end
-  if not baselineMethod then
-    baselineMethod = methods[1]
-  end
-  if not baselineMethod then
-    return nil, "baseline method missing"
-  end
-
-  running = true
-  stopRequested = false
-
-  local function finish()
-    running = false
     stopRequested = false
   end
-
-  local hookErr = nil
-  if not SAFE_MODE_NO_HOOKS then
-    local ok, err = ensureReplayCaptureHook()
-    if not ok then
-      finish()
-      return nil, "Replay hook error: " .. tostring(err)
-    end
-    if err then
-      hookErr = tostring(err)
-    end
-  else
-    hookErr = "safe mode: replay hook skipped"
-  end
-
-  pcall(ensureWmThisCaptureHook)
-  pcall(ensureWinMsgHook)
-
-  logLine("------------------------------------------------------------")
-  logLine("Run & Verify: baseline + " .. method.label .. " x2")
-  if hookErr then
-    logLine("Replay hook note: " .. hookErr)
-  end
-
-  local baselineStats, err0 = runMethod(baselineMethod)
-  if not baselineStats then
-    finish()
-    return nil, "baseline failed: " .. tostring(err0)
-  end
-
-  local run1Stats, err1 = runMethod(method)
-  if not run1Stats then
-    finish()
-    return nil, "item run1 failed: " .. tostring(err1)
-  end
-
-  local run2Stats, err2 = runMethod(method)
-  if not run2Stats then
-    finish()
-    return nil, "item run2 failed: " .. tostring(err2)
-  end
-
-  finish()
-
-  local eps = (type(epsilon) == "number" and epsilon > 0) and epsilon or 0.0001
-  local startFrame = run1Stats.targetStartFrame or HOLD_START_DELAY_FRAMES
-  local endFrame = run1Stats.targetEndFrame or (startFrame + HOLD_FRAMES - 1)
-
-  local cmpRun12 = compareRunFrameRange(run1Stats, run2Stats, startFrame, endFrame, eps)
-  local cmpBase1 = compareRunFrameRange(baselineStats, run1Stats, startFrame, endFrame, eps)
-
-  local sameRun12 = (cmpRun12.firstInputMismatchFrame < 0) and (cmpRun12.firstPosDriftFrame < 0)
-  local baseDiff = false
-  if baselineStats.hasPos and run1Stats.hasPos then
-    baseDiff = cmpBase1.firstPosDriftFrame >= 0
-  else
-    baseDiff = (cmpBase1.firstPosDriftFrame >= 0) or (cmpBase1.firstInputMismatchFrame >= 0)
-  end
-
-  local pass = sameRun12 and baseDiff
-
-  logLine("Baseline: " .. formatStats(baselineStats))
-  logLine("Item run1: " .. formatStats(run1Stats))
-  logLine("Item run2: " .. formatStats(run2Stats))
-  logLine(string.format(
-    "Compare run2/run3 %d..%d: firstInput=%d firstPos=%d maxDrift=%.6f compared=%d",
-    startFrame, endFrame,
-    cmpRun12.firstInputMismatchFrame or -1,
-    cmpRun12.firstPosDriftFrame or -1,
-    cmpRun12.maxPosDrift or 0,
-    cmpRun12.comparedFrames or 0
-  ))
-  logLine(string.format(
-    "Compare baseline/run2 %d..%d: firstInput=%d firstPos=%d maxDrift=%.6f compared=%d",
-    startFrame, endFrame,
-    cmpBase1.firstInputMismatchFrame or -1,
-    cmpBase1.firstPosDriftFrame or -1,
-    cmpBase1.maxPosDrift or 0,
-    cmpBase1.comparedFrames or 0
-  ))
-  if pass then
-    logLine("VERIFY PASS: baseline differs, repeated item runs match")
-  else
-    logLine("VERIFY FAIL: expected baseline different and repeated item runs identical")
-  end
-
-  lastTraceRuns = {
-    baseline = baselineStats,
-    run1 = run1Stats,
-    run2 = run2Stats
-  }
-  lastTraceCompare = {
-    verify = {
-      pass = pass,
-      epsilon = eps,
-      windowStart = startFrame,
-      windowEnd = endFrame,
-      baselineVsRun1 = cmpBase1,
-      run1VsRun2 = cmpRun12
-    }
-  }
-
-  return {
-    pass = pass,
-    epsilon = eps,
-    windowStart = startFrame,
-    windowEnd = endFrame,
-    baseline = baselineStats,
-    run1 = run1Stats,
-    run2 = run2Stats,
-    baselineVsRun1 = cmpBase1,
-    run1VsRun2 = cmpRun12
-  }, nil
 end
 
-btnRunSelected.OnClick = function()
-  local idx = lbMethods.ItemIndex
-  if idx < 0 then idx = 0 end
-  executeMethodList({ idx + 1 })
+for _, row in ipairs(testRows) do
+  row.btnRun.OnClick = function()
+    runOneTest(row)
+  end
+  row.btnRepeat.OnClick = function()
+    runTestUntilFail(row)
+  end
 end
 
-btnRunAll.OnClick = function()
-  local list = {}
-  for i = 1, #methods do list[i] = i end
-  local safeList = {}
-  for _, idx in ipairs(list) do
-    if not methods[idx].risky then
-      safeList[#safeList + 1] = idx
+btnRunAllTests.OnClick = function()
+  for _, row in ipairs(testRows) do
+    if stopRequested then break end
+    runOneTest(row)
+  end
+end
+
+btnRunAllRepeat.OnClick = function()
+  local round = 0
+  while not stopRequested do
+    round = round + 1
+    logLine(string.format("=== Round %d ===", round))
+    for _, row in ipairs(testRows) do
+      if stopRequested then return end
+      local passed = runOneTest(row)
+      if not passed then
+        logLine(string.format("Stopped at round %d, test %s", round, row.test.id))
+        return
+      end
+      stopRequested = false
     end
-  end
-  executeMethodList(safeList)
-end
-
-btnRunRisky.OnClick = function()
-  local riskyList = {}
-  for i = 1, #methods do
-    if methods[i].risky then
-      riskyList[#riskyList + 1] = i
-    end
-  end
-  if #riskyList == 0 then
-    logLine("No risky methods defined")
-    return
-  end
-  executeMethodList(riskyList)
-end
-
-btnRunVerify.OnClick = function()
-  local idx = lbMethods.ItemIndex
-  if idx < 0 then idx = 0 end
-  local _, err = runAndVerifyMethod(idx + 1, 0.0001)
-  if err then
-    logLine("Run & Verify FAILED: " .. tostring(err))
   end
 end
 
@@ -5958,39 +5661,7 @@ local function findMethodIndexById(id)
   return nil
 end
 
-btnRunFullWm.OnClick = function()
-  local idx = findMethodIndexById("raw_wm_full_frame_window_left")
-  if not idx then
-    logLine("Method 22 not found: raw_wm_full_frame_window_left")
-    return
-  end
-  executeMethodList({ idx })
-end
-
-local function buildSafeMethodList()
-  local safeList = {}
-  for i = 1, #methods do
-    if not methods[i].risky then
-      safeList[#safeList + 1] = i
-    end
-  end
-  return safeList
-end
-
-local function buildRiskyMethodList()
-  local riskyList = {}
-  for i = 1, #methods do
-    if methods[i].risky then
-      riskyList[#riskyList + 1] = i
-    end
-  end
-  return riskyList
-end
-
 inputLabApi = {
-  inspect = function()
-    btnInspect.OnClick()
-  end,
   stop = function()
     stopRequested = true
   end,
@@ -5998,114 +5669,6 @@ inputLabApi = {
     running = false
     stopRequested = false
     return true
-  end,
-  runSelected = function()
-    btnRunSelected.OnClick()
-  end,
-  runSafe = function()
-    executeMethodList(buildSafeMethodList())
-  end,
-  runRisky = function()
-    executeMethodList(buildRiskyMethodList())
-  end,
-  runByIndex = function(i)
-    if type(i) ~= "number" then return false, "index must be number" end
-    i = math.floor(i)
-    if i < 1 or i > #methods then return false, "method index out of range" end
-    executeMethodList({ i })
-    return true, nil
-  end,
-  runById = function(id)
-    local idx = findMethodIndexById(id)
-    if not idx then return false, "unknown method id: " .. tostring(id) end
-    executeMethodList({ idx })
-    return true, nil
-  end,
-  runVerifySelected = function(epsilon)
-    local idx = lbMethods.ItemIndex
-    if idx < 0 then idx = 0 end
-    local result, err = runAndVerifyMethod(idx + 1, epsilon)
-    if not result then
-      return false, tostring(err)
-    end
-    return true, {
-      pass = result.pass and true or false,
-      epsilon = result.epsilon,
-      windowStart = result.windowStart,
-      windowEnd = result.windowEnd,
-      baseline = formatStats(result.baseline),
-      run1 = formatStats(result.run1),
-      run2 = formatStats(result.run2),
-      baselineVsRun1 = result.baselineVsRun1,
-      run1VsRun2 = result.run1VsRun2
-    }
-  end,
-  runVerifyById = function(id, epsilon)
-    local idx = findMethodIndexById(id)
-    if not idx then return false, "unknown method id: " .. tostring(id) end
-    local result, err = runAndVerifyMethod(idx, epsilon)
-    if not result then
-      return false, tostring(err)
-    end
-    return true, {
-      pass = result.pass and true or false,
-      epsilon = result.epsilon,
-      windowStart = result.windowStart,
-      windowEnd = result.windowEnd,
-      baseline = formatStats(result.baseline),
-      run1 = formatStats(result.run1),
-      run2 = formatStats(result.run2),
-      baselineVsRun1 = result.baselineVsRun1,
-      run1VsRun2 = result.run1VsRun2
-    }
-  end,
-  runPrimary = function()
-    local idx = findMethodIndexById("raw_wm_full_frame_window_left")
-    if not idx then
-      return false, "primary method missing: raw_wm_full_frame_window_left"
-    end
-    executeMethodList({ idx })
-    return true, nil
-  end,
-  runPrimaryPostW = function()
-    local idx = findMethodIndexById("post_w_frame_window_left")
-    if not idx then
-      return false, "primary PostMessageW method missing: post_w_frame_window_left"
-    end
-    executeMethodList({ idx })
-    return true, nil
-  end,
-  run22PDiagnostic = function(startFrame, endFrame, epsilon)
-    if type(startFrame) == "number" and type(endFrame) == "number" then
-      inputLabApi.setWindowMode(true)
-      local okSet, errSet = inputLabApi.setFrameWindow(startFrame, endFrame)
-      if not okSet then
-        return false, tostring(errSet)
-      end
-    end
-    local eps = (type(epsilon) == "number") and epsilon or 0.0001
-    local ok22, res22 = inputLabApi.runTwiceCompareById("raw_wm_full_frame_window_left", eps)
-    if not ok22 then
-      return false, "22 failed: " .. tostring(res22)
-    end
-    local ok22p, res22p = inputLabApi.runTwiceCompareById("post_w_frame_window_multi_lr", eps)
-    if not ok22p then
-      return false, "22PMulti failed: " .. tostring(res22p)
-    end
-    local c22 = (type(res22) == "table" and res22.compareWindow) or {}
-    local c22p = (type(res22p) == "table" and res22p.compareWindow) or {}
-    return true, {
-      method22 = res22,
-      method22p = res22p,
-      summary = {
-        method22FirstPos = c22.firstPosDriftFrame or -1,
-        method22MaxDrift = c22.maxPosDrift or 0,
-        method22Compared = c22.comparedFrames or 0,
-        method22pFirstPos = c22p.firstPosDriftFrame or -1,
-        method22pMaxDrift = c22p.maxPosDrift or 0,
-        method22pCompared = c22p.comparedFrames or 0
-      }
-    }
   end,
   run22PRecordPlayMulti = function(startFrame, endFrame, epsilon, progressFn, playbackShift, playbackMode, downEdgeShift, upEdgeShift, recordMode, playMode, opts)
     local function note(msg)
@@ -6212,6 +5775,7 @@ inputLabApi = {
     writeInteger(tasState + 0x44, -1)
     writeInteger(tasState + 0x48, 0)
     writeInteger(tasState + 0x4C, 0)
+    writeInteger(tasState + 0xD4, 0)
     writeInteger(tasState + 0x5C, recordSource)
     writeInteger(tasState + 0x60, 0) -- wm live mask reset
     writeInteger(tasState + 0x64, 0) -- rec_event_count
@@ -6417,7 +5981,8 @@ inputLabApi = {
     local playEventMissCount = readInteger(tasState + 0x78) or 0
     local firstEventDelta = computeFirstEventDelta(eventSample, playEventMissCount)
 
-    local cmp = compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, count, compareEps)
+    local lastPlayIndex = readInteger(tasState + 0x44) or -1
+    local cmp = compareTasRecordedVsPlayback(tasState, tasCoords, tasPlayCoords, count, compareEps, lastPlayIndex)
     local observedVsRecordedMismatches = 0
     local firstObservedRecordedMismatch = -1
     local observedSamples = 0
@@ -6438,7 +6003,7 @@ inputLabApi = {
     local driftNeighborhood = {}
     if cmp.firstDrift and cmp.firstDrift >= 0 then
       local a = math.max(0, cmp.firstDrift - 3)
-      local b = math.min(count - 1, cmp.firstDrift + 4)
+      local b = math.min(cmp.scanEnd or (count - 1), cmp.firstDrift + 4)
       for i = a, b do
         local rx = readFloat(tasCoords + i * 12) or 0
         local ry = readFloat(tasCoords + i * 12 + 4) or 0
@@ -6617,288 +6182,6 @@ inputLabApi = {
       end
     end
     return true, { runs = runs, best = best }
-  end,
-  runSingleById = function(id)
-    local idx = findMethodIndexById(id)
-    if not idx then return false, "unknown method id: " .. tostring(id) end
-    local m = methods[idx]
-    local stats, err = runMethodWithHooks(m)
-    if not stats then
-      return false, tostring(err)
-    end
-
-    local summary = formatStats(stats)
-    if stats.hookNote then
-      summary = "note=\"" .. tostring(stats.hookNote) .. "\" " .. summary
-    end
-    return true, summary
-  end,
-  runTraceById = function(id)
-    local idx = findMethodIndexById(id)
-    if not idx then return false, "unknown method id: " .. tostring(id) end
-    local m = methods[idx]
-    local stats, err = runMethodWithHooks(m)
-    if not stats then
-      return false, tostring(err)
-    end
-    return true, {
-      summary = formatStats(stats),
-      hookNote = stats.hookNote,
-      stats = stats
-    }
-  end,
-  runTwiceCompareById = function(id, epsilon)
-    local idx = findMethodIndexById(id)
-    if not idx then return false, "unknown method id: " .. tostring(id) end
-    local m = methods[idx]
-
-    local run1, err1 = runMethodWithHooks(m)
-    if not run1 then return false, "run1 failed: " .. tostring(err1) end
-    local run2, err2 = runMethodWithHooks(m)
-    if not run2 then return false, "run2 failed: " .. tostring(err2) end
-
-    local cmp = compareRunSamples(run1, run2, epsilon)
-    local cmpWindow = compareRunFrameRange(
-      run1,
-      run2,
-      run1.targetStartFrame or -1,
-      run1.targetEndFrame or -1,
-      epsilon
-    )
-    lastTraceRuns = { run1 = run1, run2 = run2 }
-    lastTraceCompare = {
-      full = cmp,
-      window = cmpWindow
-    }
-
-    return true, {
-      run1 = formatStats(run1),
-      run2 = formatStats(run2),
-      hookNote1 = run1.hookNote,
-      hookNote2 = run2.hookNote,
-      compare = cmp,
-      compareWindow = cmpWindow
-    }
-  end,
-  getLastTraceCompare = function()
-    return lastTraceCompare
-  end,
-  getLastTraceRuns = function()
-    return lastTraceRuns
-  end,
-  listMethods = function()
-    local out = {}
-    for i, m in ipairs(methods) do
-      out[#out + 1] = {
-        index = i,
-        id = m.id,
-        label = m.label,
-        risky = m.risky and true or false
-      }
-    end
-    return out
-  end,
-  setTiming = function(holdFrames, settleFrames, repeatCadence)
-    if type(holdFrames) == "number" then
-      HOLD_FRAMES = math.max(1, math.floor(holdFrames))
-    end
-    if type(settleFrames) == "number" then
-      SETTLE_FRAMES = math.max(0, math.floor(settleFrames))
-    end
-    if type(repeatCadence) == "number" then
-      POST_REPEAT_EVERY_N_FRAMES = math.max(1, math.floor(repeatCadence))
-    end
-    refreshHeader()
-  end,
-  setFrameWindow = function(startFrame, endFrame)
-    if type(startFrame) ~= "number" or type(endFrame) ~= "number" then
-      return false, "startFrame/endFrame must be numbers"
-    end
-    startFrame = math.max(0, math.floor(startFrame))
-    endFrame = math.max(startFrame, math.floor(endFrame))
-    HOLD_START_DELAY_FRAMES = startFrame
-    HOLD_FRAMES = (endFrame - startFrame) + 1
-    refreshHeader()
-    return true, nil
-  end,
-  compareLastRunsInRange = function(startFrame, endFrame, epsilon)
-    if type(lastTraceRuns) ~= "table" or not lastTraceRuns.run1 or not lastTraceRuns.run2 then
-      return false, "no prior trace runs"
-    end
-    local cmp = compareRunFrameRange(lastTraceRuns.run1, lastTraceRuns.run2, startFrame, endFrame, epsilon)
-    return true, cmp
-  end,
-  setWindowMode = function(isAbsolute)
-    if isAbsolute == nil then
-      return false, "isAbsolute must be true/false"
-    end
-    WINDOW_USE_ABSOLUTE_FRAME = isAbsolute and true or false
-    refreshHeader()
-    return true, nil
-  end,
-  getWindowMode = function()
-    return {
-      absolute = WINDOW_USE_ABSOLUTE_FRAME and true or false
-    }
-  end,
-  getFrameWindow = function()
-    return {
-      absolute = WINDOW_USE_ABSOLUTE_FRAME and true or false,
-      startFrame = HOLD_START_DELAY_FRAMES,
-      endFrame = HOLD_START_DELAY_FRAMES + HOLD_FRAMES - 1
-    }
-  end,
-  getTiming = function()
-    return {
-      windowAbsolute = WINDOW_USE_ABSOLUTE_FRAME and true or false,
-      startDelayFrames = HOLD_START_DELAY_FRAMES,
-      holdFrames = HOLD_FRAMES,
-      settleFrames = SETTLE_FRAMES,
-      repeatCadence = POST_REPEAT_EVERY_N_FRAMES
-    }
-  end,
-  setOptions = function(opts)
-    if type(opts) ~= "table" then return false, "opts must be table" end
-    if opts.safeModeNoHooks ~= nil then
-      SAFE_MODE_NO_HOOKS = opts.safeModeNoHooks and true or false
-    end
-    if opts.autoRestart ~= nil then
-      AUTO_RESTART = opts.autoRestart and true or false
-    end
-    if opts.syntheticFrameFallback ~= nil then
-      SYNTHETIC_FRAME_FALLBACK = opts.syntheticFrameFallback and true or false
-    end
-    return true, nil
-  end,
-  getOptions = function()
-    return {
-      safeModeNoHooks = SAFE_MODE_NO_HOOKS and true or false,
-      autoRestart = AUTO_RESTART and true or false,
-      syntheticFrameFallback = SYNTHETIC_FRAME_FALLBACK and true or false
-    }
-  end,
-  getReplayHookSnapshot = function()
-    return getReplayHookSnapshot()
-  end,
-  hasReplayTrace = function()
-    return hasReplayTrace()
-  end,
-  setReplayTraceEnabled = function(enabled)
-    return setReplayTraceEnabled(enabled and true or false)
-  end,
-  getReplayTraceSamples = function(startFrame, endFrame, limit)
-    return readReplayTraceSamples(startFrame, endFrame, limit)
-  end,
-  acquireContext = function(requirePlayer)
-    return acquireContext(CONTEXT_ACQUIRE_TIMEOUT_SEC, requirePlayer ~= false)
-  end,
-  resetStateTrace = function()
-    return resetStateCallerTrace()
-  end,
-  getStateCallers = function(keyCode, limit)
-    return getStateCallerStats(keyCode, limit)
-  end,
-  setStateForceCaller = function(addr)
-    return setStateForceCaller(addr)
-  end,
-  getStateForceCaller = function()
-    return getStateForceCaller()
-  end,
-  resetRawTrace = function(traceKey)
-    return resetRawStateTrace(traceKey)
-  end,
-  setRawTraceKey = function(keyCode)
-    return setRawTraceKey(keyCode)
-  end,
-  getRawTraceKey = function()
-    return getRawTraceKey()
-  end,
-  getRawCallCount = function(keyCode)
-    return readRawCallCount(keyCode)
-  end,
-  getRawCallCounts = function()
-    return {
-      gameCode = readRawCallCount(KEY_LEFT.game_code),
-      vk = readRawCallCount(KEY_LEFT.vk)
-    }
-  end,
-  getRawCallers = function(limit)
-    return getRawCallerStats(limit)
-  end,
-  setRawForce = function(keyCode, value, caller)
-    return setRawForce(keyCode, value, caller)
-  end,
-  getRawForce = function()
-    return getRawForce()
-  end,
-  clearRawForce = function()
-    return setRawForce(KEY_LEFT.game_code, -1, 0)
-  end,
-  setRawFrameWindow = function(startFrame, endFrame, keyCode, replayStorageAddr)
-    return setRawFrameWindow(keyCode, startFrame, endFrame, replayStorageAddr)
-  end,
-  clearRawFrameWindow = function()
-    return clearRawFrameWindow()
-  end,
-  getRawFrameWindow = function()
-    return getRawFrameWindow()
-  end,
-  setRawWmFrameWindow = function(startFrame, endFrame, replayStorageAddr, mode, msgCapAddr, mask)
-    return setRawWmFrameWindow(startFrame, endFrame, replayStorageAddr, mode, msgCapAddr, mask)
-  end,
-  setRawWmFullFrameWindow = function(startFrame, endFrame, replayStorageAddr, mask)
-    local okCap, errCap = ensureWinMsgHook()
-    if not okCap then
-      return false, "winmsg cap hook failed: " .. tostring(errCap)
-    end
-    local capAddr = resolveTasMsgCapAddr()
-    local maskValue = (type(mask) == "number") and (math.floor(mask) & 0x3F) or INPUT_MASK.LEFT
-    return setRawWmFrameWindow(startFrame, endFrame, replayStorageAddr, 2, capAddr, maskValue)
-  end,
-  clearRawWmFrameWindow = function()
-    return clearRawWmFrameWindow()
-  end,
-  getRawWmFrameWindow = function()
-    return getRawWmFrameWindow()
-  end,
-  setPumpFrameWindow = function(startFrame, endFrame, replayStorageAddr)
-    return setPumpFrameWindow(startFrame, endFrame, replayStorageAddr)
-  end,
-  clearPumpFrameWindow = function()
-    return clearPumpFrameWindow()
-  end,
-  getPumpFrameWindow = function()
-    return getPumpFrameWindow()
-  end,
-  hasRawFrameTrace = function()
-    return hasRawFrameTrace()
-  end,
-  setRawReplayStorageAddr = function(addr)
-    return setRawReplayStorageAddr(addr)
-  end,
-  resetRawFrameTrace = function(replayStorageAddr)
-    return resetRawFrameTrace(replayStorageAddr)
-  end,
-  getRawFrameTraceSamples = function(startFrame, endFrame, limit)
-    return readRawFrameTraceSamples(startFrame, endFrame, limit)
-  end,
-  resolveReplayStorageAddress = function()
-    return resolveReplayStorageAddress()
-  end,
-  resetWmTrace = function()
-    return resetWmTrace()
-  end,
-  getWmTrace = function(limit, startFrame, endFrame, kind)
-    return getWmTrace(limit, startFrame, endFrame, kind)
-  end,
-  resetDispatchTrace = function()
-    return resetDispatchTrace()
-  end,
-  getDispatchTrace = function(limit)
-    return getDispatchTrace(limit)
-  end,
-  getDispatchSummary = function(limit)
-    return getDispatchSummary(limit)
   end,
 
   -- Test 23: Overlapping keys — Forward, Fwd+Left, Fwd+Right, Fwd+Shift+Left, Fwd+Shift+Right
