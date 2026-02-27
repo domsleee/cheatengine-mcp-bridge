@@ -26,6 +26,17 @@
 //       Buffer write keeps DI state consistent; direct handlers update physics.
 //   5 = Action-state direct write (experimental)
 //       Writes SG input-context state dwords directly (no WM/DI handler calls).
+//   6 = Pure buffer write (no handler calls)
+//       Writes game key buffer directly at [SG+1D5450]+530+30.
+//       No +3940/+3980 handler calls, no +1830, no PostMessage.
+//       Relies on State() reading buffer[game_key_code] each frame.
+//       Recording uses source=0 (buffer sample), playback writes buffer only.
+//   8 = PostMessage from Cave 2 (game thread)
+//       Posts WM_KEYDOWN/WM_KEYUP to the game window via PostMessageA.
+//       Messages enter the window's message queue and are dispatched by the
+//       main thread through the full WndProc → +1830 → +3940/+3980 chain.
+//       Cave 1C allows +3940/+3980 passthrough for mode 8 (like mode 7).
+//       Uses lookAhead: reads input[index + tasState+0x500] for timing.
 //
 // Prerequisites (allocated by Lua UI):
 //   - tasState  (64KB, registersymbol)
@@ -44,7 +55,7 @@
 //   +0x24 float expected_y
 //   +0x28 float expected_z
 //   +0x2C DWORD current_replay_ptr
-//   +0x30 DWORD inject_mode       (0=direct, 1=PostMessage, 2=full WinMsg, 3=DI bufwrite+direct)
+//   +0x30 DWORD inject_mode       (0=direct, 1=PostMessage, 2=full WinMsg, 3=bufwrite+direct, 6=pure bufwrite, 8=PostMsg from Cave2)
 //   +0x34 DWORD last_replay_frame (set to FFFFFFFF when PLAY starts)
 //   +0x38 DWORD play_start_frame   (set to FFFFFFFF before PLAY; latched by cave)
 //   +0x3C DWORD play_coords_index (last published tasPlayCoords index; FFFFFFFF=none)
@@ -94,6 +105,16 @@
 //   +0xF4 DWORD diag_rec_direct_last_ret    (last return addr calling +3940/+3980 during REC, preserved)
 //   +0xF8 DWORD diag_play_direct_entries    (playback: times tr_play_apply_direct was entered)
 //   +0xFC DWORD diag_play_direct_calls     (playback: individual key handler calls from tr_play_apply_direct)
+//   +0x500 DWORD postmsg_lookahead  (mode-8: read input[index+lookahead], default 1)
+//   +0x504 DWORD diag_postmsg_calls (mode-8: total PostMessageA calls made)
+//   +0x508 DWORD position_lock     (1=force player coords to match recording during playback)
+//   +0x510 DWORD focus_hwnd_request (nonzero=HWND to focus via SFW; cleared by Cave 2)
+//   +0x514 DWORD SetForegroundWindow_addr (stored by Lua for Cave 2 focus helper)
+//   +0x520 DWORD force_fixed_tick  (1=force fixed tick count even when mode==0; for F5 restart determinism)
+//   +0x524 DWORD diag_real_tick_sum  (accumulates real __ftol tick counts; never reset by cave)
+//   +0x528 DWORD diag_forced_tick_sum (accumulates forced ticks when in fixed-tick mode)
+//   +0x52C DWORD diag_frame_count    (render frame count since cave install)
+//   +0x534 DWORD GetAsyncKeyState_addr (stored by Lua; used by Cave 2 REC mode 6 source 0)
 //   +0xA000 rec_event_log (12 bytes/event: u16 offset, u16 seq, u8 bit, u8 down, u8 vk, u8 msgKind, u32 lParam)
 //   +0x100 input log (1 byte/frame)
 //
@@ -112,7 +133,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26022602
+  dd 26022732
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -448,15 +469,25 @@ tasDirectDownCave:
   // During playback (mode=2) or recording with source>=1 (mode=1),
   // block EXTERNAL direct handlers to achieve REC/PLAY symmetry.
   // Allow through when Cave 2 is injecting (cave2_injecting flag at +0x80).
+  // v0x26022730: Also block for mode=1 inject_mode=6 source=0.
+  // WM dispatch fires +3940 during REC but not PLAY, creating asymmetric state.
+  // Blocking during REC makes both paths symmetric (buffer-only from Cave 2).
   cmp dword ptr [tasState], 2
   je tddBlock
   cmp dword ptr [tasState], 1
   jne tddPass
-  // mode=1 (recording): block for source>=1, log-only for source=0
+  // mode=1 (recording): block for source>=1
   cmp dword ptr [tasState+5C], 1
   jae tddBlock
+  // source=0: block if inject_mode=6 (Cave 2 GAKS handles input, no handlers needed)
+  cmp dword ptr [tasState+30], 6
+  je tddBlock
   jmp tddLog
 tddBlock:
+  cmp dword ptr [tasState+30], 7
+  je tddPass                      // Mode 7: let real HID keyboard through
+  cmp dword ptr [tasState+30], 8
+  je tddPass                      // Mode 8: PostMessage WM flow — let through
   cmp dword ptr [tasState+80], 0
   jne tddPass                     // Cave 2 injection: let through
   inc dword ptr [tasState+C0]
@@ -477,15 +508,23 @@ tddPass:
 tasDirectUpCave:
   // During playback (mode=2) or recording with source>=1 (mode=1),
   // block EXTERNAL direct handlers to achieve REC/PLAY symmetry.
+  // v0x26022730: Also block for mode=1 inject_mode=6 source=0 (same as Down cave).
   cmp dword ptr [tasState], 2
   je tduBlock
   cmp dword ptr [tasState], 1
   jne tduPass
-  // mode=1 (recording): block for source>=1, log-only for source=0
+  // mode=1 (recording): block for source>=1
   cmp dword ptr [tasState+5C], 1
   jae tduBlock
+  // source=0: block if inject_mode=6
+  cmp dword ptr [tasState+30], 6
+  je tduBlock
   jmp tduLog
 tduBlock:
+  cmp dword ptr [tasState+30], 7
+  je tduPass                      // Mode 7: let real HID keyboard through
+  cmp dword ptr [tasState+30], 8
+  je tduPass                      // Mode 8: PostMessage WM flow — let through
   cmp dword ptr [tasState+80], 0
   jne tduPass                     // Cave 2 injection: let through
   inc dword ptr [tasState+C4]
@@ -519,6 +558,7 @@ label(tr_rec_mode)
 label(tr_play_mode)
 label(tr_play_apply_fullwm)
 label(tr_play_apply_bufwrite)
+label(tr_play_apply_postmsg)
 label(tr_play_apply_action)
 label(tr_play_action_left0)
 label(tr_play_action_left_done)
@@ -563,6 +603,16 @@ label(tr_pbw_down_done)
 label(tr_pbw_jump_done)
 label(tr_pbw_shift_done)
 label(tr_pbw_done)
+// label(tr_pbw_action_state) — removed in v0x26022732
+label(tr_pbw_a_left0)
+label(tr_pbw_a_left_done)
+label(tr_pbw_a_right0)
+label(tr_pbw_a_right_done)
+label(tr_pbw_a_up0)
+label(tr_pbw_a_up_done)
+label(tr_pbw_a_down0)
+label(tr_pbw_a_down_done)
+// label(tr_pbw_action_done) — removed in v0x26022732
 label(tr_play_apply_direct)
 label(tr_play_done_release)
 label(tr_pbr_fallback)
@@ -609,8 +659,28 @@ label(tr_rec_check_mode6)
 label(tr_rec_have_mask)
 label(tr_rec_inject)
 label(tr_rec_inject_fullwm_check)
+label(tr_rec_inject_legacy)
+label(tr_rec_m6_l0)
+label(tr_rec_m6_l_done)
+label(tr_rec_m6_r0)
+label(tr_rec_m6_r_done)
+label(tr_rec_m6_u0)
+label(tr_rec_m6_u_done)
+label(tr_rec_m6_d0)
+label(tr_rec_m6_d_done)
+label(tr_rec_m6_j0)
+label(tr_rec_m6_j_done)
+label(tr_rec_m6_s0)
+label(tr_rec_m6_s_done)
+label(tr_rec_m6_buf_skip)
+label(tr_rec_m6_buf_pop)
+label(tr_rec_m6_as_done)
+label(tr_rec_m6_as2_done)
 label(tr_rec_inject_direct_mode)
 label(tr_rec_inject_direct)
+label(tr_rec_m6_gaks)
+label(tr_rec_m6_gaks_done)
+// (handler call labels removed in v0x26022727 — no handler calls from REC)
 label(tr_rec_after_inject)
 label(tr_ri_skip_left)
 label(tr_ri_skip_right)
@@ -655,12 +725,41 @@ label(tr_play_event_call_down)
 label(tr_play_event_direct_restore)
 label(tr_play_event_update_mask)
 label(tr_play_event_mask_up)
+label(tr_pm_skip_left)
+label(tr_pm_skip_right)
+label(tr_pm_skip_up)
+label(tr_pm_skip_down)
+label(tr_pm_skip_jump)
+label(tr_pm_skip_shift)
+label(tr_pm_left_up)
+label(tr_pm_right_up)
+label(tr_pm_up_up)
+label(tr_pm_down_up)
+label(tr_pm_jump_up)
+label(tr_pm_shift_up)
+label(tr_pm_have_mask)
+label(tr_pm_end_release)
+label(tr_pm_rel_right)
+label(tr_pm_rel_up)
+label(tr_pm_rel_down)
+label(tr_pm_rel_jump)
+label(tr_pm_rel_shift)
+label(tr_pm_rel_done)
 label(tr_done)
 label(tr_return)
 
 tasRecordCave:
   pushad
   pushfd
+
+  // Focus helper: if tasState+0x510 != 0, call SetForegroundWindow(HWND)
+  // from main game thread. Lua sets +0x510 = HWND to request focus.
+  cmp dword ptr [tasState+510], 0
+  je tr_focus_done
+  push dword ptr [tasState+510]
+  call dword ptr [tasState+514]       // tasState+0x514 = &SetForegroundWindow
+  mov dword ptr [tasState+510], 0     // clear request
+tr_focus_done:
 
   // Replay ptr captured by Cave 1
   mov eax, [replayCapture]
@@ -685,6 +784,7 @@ tasRecordCave:
   jmp tr_rec_mode
 
 tr_play_mode:
+  inc dword ptr [tasState+550]        // DIAG: play_mode entries (+0x550)
   // Keep replay frame visible for UI/debug.
   mov [tasState+34], ebx
 
@@ -729,9 +829,16 @@ tr_play_latch_done:
   jae tr_play_done_release
 
   // Desired mask for this frame.
-  // Legacy buffer-sampled recordings use input[index-1].
-  // WM-sourced recordings (rec_input_source>=1) use input[index].
+  // Legacy buffer-sampled recordings (source=0, inject_mode!=6) use input[index-1]
+  // because the buffer sample captured state that was already applied at tick N-1.
+  // inject_mode=6 + source=0 recordings inject from Cave2 (symmetric with playback),
+  // so input[N] is the mask that drove physics at tick N → use input[index].
+  // WM-sourced recordings (rec_input_source>=1) also use input[index].
   mov [tasState+0C], eax            // expose playback index for UI
+  cmp dword ptr [tasState+30], 6
+  je tr_play_frame_cur              // inject_mode=6: always use input[index]
+  cmp dword ptr [tasState+30], 8
+  je tr_play_frame_cur              // inject_mode=8: always use input[index]
   cmp dword ptr [tasState+5C], 1
   jae tr_play_frame_cur
   test eax, eax
@@ -774,6 +881,18 @@ tr_play_have_mask:
   mov [tasState+3C], eax            // publish coordinate index after full write
 
 tr_play_skip_coords:
+  // Position lock is now handled by Cave 4 (post-physics hook at SG+0x84B7B).
+  // Cave 4 fires AFTER the physics position update, so the override sticks.
+  // inject_mode=7: hardware HID playback via Pico — no injection from cave,
+  // CE Lua + Pico handle all key input. Just capture coords and advance frame.
+  cmp dword ptr [tasState+30], 7
+  je tr_done
+
+  // inject_mode=8: PostMessage from Cave 2.
+  // Re-read mask with lookAhead applied, then post WM_KEYDOWN/WM_KEYUP.
+  cmp dword ptr [tasState+30], 8
+  je tr_play_apply_postmsg
+
   // Cave 2 handles all playback injection at Supreme::Cycle entry.
   // Direct handlers (+3940/+3980) are blocked during playback by Cave 1C,
   // so the key buffer won't be overwritten between injection and physics read.
@@ -794,7 +913,17 @@ tr_play_skip_coords:
   mov edi, [tasState+18]
   mov [tasState+18], esi
   xor edi, esi
+  // DIAG: track every frame through this code path
+  inc dword ptr [tasState+540]        // diag: play injection frames counter (+0x540)
+  test edi, edi
+  jz @f
+  inc dword ptr [tasState+544]        // diag: frames where EDI!=0 (transitions, +0x544)
+@@:
 
+  // inject_mode=6: pure buffer write (no handler calls)
+  // Must happen EVERY frame because State() reads buffer each frame.
+  cmp dword ptr [tasState+30], 6
+  je tr_play_apply_bufwrite_only
   // inject_mode=3: DI buffer write + direct handlers (Option 3)
   // Bufwrite must happen EVERY frame (not just transitions) because the game
   // consumes/resets key effect each frame. Direct handlers only on transitions.
@@ -926,6 +1055,9 @@ tr_play_event_miss:
   inc dword ptr [tasState+68]
   jmp tr_play_event_loop
 
+tr_play_apply_bufwrite_only:
+  // Pure buffer write path (inject_mode=6): write key buffer, no handler calls.
+  // Falls through to shared buffer write code, then exits to tr_done.
 tr_play_apply_bufwrite:
   // Direct buffer write: resolve key buffer pointer, write each key byte.
   // ESI = desired 6-bit mask. Buffer at [SG+1D5450]+530+30.
@@ -993,10 +1125,63 @@ tr_pbw_shift0:
 tr_pbw_shift_done:
 tr_pbw_done:
   pop ecx
+  // v0x26022732: inject_mode=6 → buffer write + action_state + handler calls on transitions.
+  // Buffer writes alone don't steer. Action_state at correct offsets (0xC4/CC/C8/D0).
+  // Handler calls (+3940/+3980) via cave2_injecting flag for transitions.
+  cmp dword ptr [tasState+30], 6
+  jne tr_pbw_mode6_skip
+  // Always write action_state (every frame)
+  push ecx
+  mov ecx, [Supreme_Game.dll+1D5450]
+  test ecx, ecx
+  je tr_pbw_m6_as_done
+  // LEFT
+  test esi, 1
+  jz tr_pbw_a_left0
+  mov dword ptr [ecx+C4], 1
+  jmp tr_pbw_a_left_done
+tr_pbw_a_left0:
+  mov dword ptr [ecx+C4], 0
+tr_pbw_a_left_done:
+  // RIGHT
+  test esi, 2
+  jz tr_pbw_a_right0
+  mov dword ptr [ecx+CC], 1
+  jmp tr_pbw_a_right_done
+tr_pbw_a_right0:
+  mov dword ptr [ecx+CC], 0
+tr_pbw_a_right_done:
+  // UP
+  test esi, 4
+  jz tr_pbw_a_up0
+  mov dword ptr [ecx+C8], 1
+  jmp tr_pbw_a_up_done
+tr_pbw_a_up0:
+  mov dword ptr [ecx+C8], 0
+tr_pbw_a_up_done:
+  // DOWN
+  test esi, 8
+  jz tr_pbw_a_down0
+  mov dword ptr [ecx+D0], 1
+  jmp tr_pbw_a_down_done
+tr_pbw_a_down0:
+  mov dword ptr [ecx+D0], 0
+tr_pbw_a_down_done:
+tr_pbw_m6_as_done:
+  pop ecx
+  // Call +3940/+3980 handlers for transitions (needed for BB3B10 observer)
+  test edi, edi
+  jz tr_done
+  mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough
+  jmp tr_play_apply_direct           // call handlers for changed keys
+tr_pbw_mode6_skip:
   test edi, edi
   jz tr_done                          // no transitions → buffer written, skip direct handlers
   mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough for +3940/+3980
   jmp tr_play_apply_direct           // call direct handlers for changed keys (EDI)
+
+// (Dead code block tr_pbw_action_state removed in v0x26022732 — replaced by inline
+// mode 6 action_state writes above that handle both pressed=1 and unpressed=0)
 
 tr_play_apply_action:
   inc dword ptr [tasState+F8]             // diag: mode5 action path entries
@@ -1480,6 +1665,221 @@ tr_pd_shift_up:
 tr_pd_skip_shift:
   jmp tr_done
 
+tr_play_apply_postmsg:
+  // inject_mode=8: PostMessage WM_KEYDOWN/WM_KEYUP from Cave 2 (game thread).
+  // Messages queue into the game window and are dispatched by the main thread
+  // through the full WndProc → +1830 → +3940/+3980 chain.
+  // Re-read mask with lookAhead: input[index + tasState+0x500].
+  // EAX = current playback index, ESI = mask at current index.
+  push eax
+  mov ecx, [tasState+500]           // lookAhead (default 1)
+  add eax, ecx
+  // Clamp to recorded_count - 1
+  mov ecx, [tasState+08]
+  test ecx, ecx
+  jz tr_pm_have_mask
+  dec ecx
+  cmp eax, ecx
+  jbe @f
+  mov eax, ecx                      // clamp to last frame
+@@:
+  movzx esi, byte ptr [tasState+100+eax]  // input[index + lookAhead]
+tr_pm_have_mask:
+  pop eax
+
+  // Changed bits = prev ^ current
+  mov edi, [tasState+18]
+  mov [tasState+18], esi
+  xor edi, esi
+  test edi, edi
+  jz tr_done                          // no transitions → nothing to post
+
+  // Verify PostMessageA and hwnd are available
+  cmp dword ptr [tasState+14], 0
+  je tr_done
+  cmp dword ptr [tasState+10], 0
+  je tr_done
+
+  // LEFT (bit 0): VK=0x25, scan=0x4B
+  test edi, 1
+  jz tr_pm_skip_left
+  test esi, 1
+  jz tr_pm_left_up
+  push 014B0001                      // lParam: scan=4B, repeat=1
+  push 25                            // wParam: VK_LEFT
+  push 100                           // uMsg: WM_KEYDOWN
+  push dword ptr [tasState+10]       // hWnd
+  call dword ptr [tasState+14]       // PostMessageA
+  inc dword ptr [tasState+504]
+  jmp tr_pm_skip_left
+tr_pm_left_up:
+  push C14B0001                      // lParam: scan=4B, release+transition bits
+  push 25                            // wParam: VK_LEFT
+  push 101                           // uMsg: WM_KEYUP
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+tr_pm_skip_left:
+
+  // RIGHT (bit 1): VK=0x27, scan=0x4D
+  test edi, 2
+  jz tr_pm_skip_right
+  test esi, 2
+  jz tr_pm_right_up
+  push 014D0001
+  push 27
+  push 100
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+  jmp tr_pm_skip_right
+tr_pm_right_up:
+  push C14D0001
+  push 27
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+tr_pm_skip_right:
+
+  // UP (bit 2): VK=0x26, scan=0x48
+  test edi, 4
+  jz tr_pm_skip_up
+  test esi, 4
+  jz tr_pm_up_up
+  push 01480001
+  push 26
+  push 100
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+  jmp tr_pm_skip_up
+tr_pm_up_up:
+  push C1480001
+  push 26
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+tr_pm_skip_up:
+
+  // DOWN (bit 3): VK=0x28, scan=0x50
+  test edi, 8
+  jz tr_pm_skip_down
+  test esi, 8
+  jz tr_pm_down_up
+  push 01500001
+  push 28
+  push 100
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+  jmp tr_pm_skip_down
+tr_pm_down_up:
+  push C1500001
+  push 28
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+tr_pm_skip_down:
+
+  // JUMP (bit 4): VK=0xA2 (LCONTROL), scan=0x1D
+  test edi, 10
+  jz tr_pm_skip_jump
+  test esi, 10
+  jz tr_pm_jump_up
+  push 001D0001
+  push 000000A2
+  push 100
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+  jmp tr_pm_skip_jump
+tr_pm_jump_up:
+  push C01D0001
+  push 000000A2
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+tr_pm_skip_jump:
+
+  // SHIFT (bit 5): VK=0x10 (SHIFT), scan=0x2A
+  test edi, 20
+  jz tr_pm_skip_shift
+  test esi, 20
+  jz tr_pm_shift_up
+  push 002A0001
+  push 10
+  push 100
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+  jmp tr_pm_skip_shift
+tr_pm_shift_up:
+  push C02A0001
+  push 10
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+  inc dword ptr [tasState+504]
+tr_pm_skip_shift:
+
+  jmp tr_done
+
+// Mode 8 end-of-playback release: post WM_KEYUP for all held keys
+tr_pm_end_release:
+  test esi, 1
+  jz tr_pm_rel_right
+  push C14B0001
+  push 25
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+tr_pm_rel_right:
+  test esi, 2
+  jz tr_pm_rel_up
+  push C14D0001
+  push 27
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+tr_pm_rel_up:
+  test esi, 4
+  jz tr_pm_rel_down
+  push C1480001
+  push 26
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+tr_pm_rel_down:
+  test esi, 8
+  jz tr_pm_rel_jump
+  push C1500001
+  push 28
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+tr_pm_rel_jump:
+  test esi, 10
+  jz tr_pm_rel_shift
+  push C01D0001
+  push 000000A2
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+tr_pm_rel_shift:
+  test esi, 20
+  jz tr_pm_rel_done
+  push C02A0001
+  push 10
+  push 101
+  push dword ptr [tasState+10]
+  call dword ptr [tasState+14]
+tr_pm_rel_done:
+  jmp tr_play_done_finalize
+
 tr_play_done_release:
   mov esi, [tasState+18]
   test esi, esi
@@ -1488,14 +1888,34 @@ tr_play_done_release:
   // Source 6 release must mirror direct-handler parity path.
   cmp dword ptr [tasState+5C], 6
   je tr_pr_done
+  // inject_mode=8 release: PostMessage WM_KEYUP for held keys.
+  cmp dword ptr [tasState+30], 8
+  je tr_pm_end_release
   // inject_mode=5 release: clear action-state dwords/edge bytes.
   cmp dword ptr [tasState+30], 5
   je tr_pas_release
   // v0x26022508: buffer-write release — zero all key bytes directly.
+  // v0x26022703: also clear action-state for inject_mode=6 (full parity).
   push ecx
   mov ecx, [Supreme_Game.dll+1D5450]
   test ecx, ecx
   je tr_pbr_fallback
+  // Clear action-state first (inject_mode=6 needs this)
+  cmp dword ptr [tasState+30], 6
+  jne tr_pbr_skip_action_clear
+  mov dword ptr [ecx+C4], 0
+  mov byte ptr [ecx+455], 0
+  mov dword ptr [ecx+CC], 0
+  mov byte ptr [ecx+457], 0
+  mov dword ptr [ecx+C8], 0
+  mov byte ptr [ecx+456], 0
+  mov dword ptr [ecx+D0], 0
+  mov byte ptr [ecx+458], 0
+  mov dword ptr [ecx+74], 0
+  mov byte ptr [ecx+441], 0
+  mov dword ptr [ecx+70], 0
+  mov byte ptr [ecx+440], 0
+tr_pbr_skip_action_clear:
   mov ecx, [ecx+530]
   test ecx, ecx
   je tr_pbr_fallback
@@ -1830,7 +2250,197 @@ tr_rec_use_wm_mask:
 tr_rec_have_mask:
   mov [tasState+50], edx
 
-  // ---- Record-time injection (zero-drift path) ----
+  // ---- Record-time injection (mode 6/8, source 0) ----
+  // v0x26022724: Mode 6 source 0 reads input via GetAsyncKeyState, writes buffer+
+  // action_state, and calls +3940/+3980 handlers — ALL from Cave 2 at Supreme::Cycle time.
+  // Cave 1C BLOCKS WM dispatch's +3940/+3980 for mode=1 inject_mode=6 source=0.
+  // This ensures both REC and PLAY fire handlers at identical timing (Cave 2).
+  // Mode 8 source 0 is pure observer (PostMessage goes through full WM chain).
+  cmp dword ptr [tasState+5C], 0
+  jne tr_rec_inject_legacy
+  cmp dword ptr [tasState+30], 8
+  je tr_rec_after_inject        // mode 8: pure observer
+  cmp dword ptr [tasState+30], 6
+  jne tr_rec_after_inject       // other modes with source 0: pure observer
+
+  // Mode 6 source 0: Build mask from GetAsyncKeyState (not buffer — blocked by Cave 1C).
+  // GetAsyncKeyState is at [tasState+534].
+  // NOTE: GetAsyncKeyState is stdcall — clobbers EAX, ECX, EDX. Use ESI to accumulate.
+tr_rec_m6_gaks:
+  push esi                        // save ESI (will restore after building mask)
+  xor esi, esi                    // build fresh mask in ESI (callee-saved)
+  // LEFT (VK_LEFT = 0x25)
+  push 25
+  call dword ptr [tasState+534]
+  test ax, 8000
+  jz @f
+  or esi, 01
+@@:
+  // RIGHT (VK_RIGHT = 0x27)
+  push 27
+  call dword ptr [tasState+534]
+  test ax, 8000
+  jz @f
+  or esi, 02
+@@:
+  // UP (VK_UP = 0x26)
+  push 26
+  call dword ptr [tasState+534]
+  test ax, 8000
+  jz @f
+  or esi, 04
+@@:
+  // DOWN (VK_DOWN = 0x28)
+  push 28
+  call dword ptr [tasState+534]
+  test ax, 8000
+  jz @f
+  or esi, 08
+@@:
+  // JUMP (VK_RCONTROL = 0xA2)
+  push 000000A2
+  call dword ptr [tasState+534]
+  test ax, 8000
+  jz @f
+  or esi, 10
+@@:
+  // SHIFT (VK_SHIFT = 0x10)
+  push 10
+  call dword ptr [tasState+534]
+  test ax, 8000
+  jz @f
+  or esi, 20
+@@:
+  mov edx, esi                    // transfer mask to EDX
+  pop esi                         // restore ESI
+tr_rec_m6_gaks_done:
+  // EDX now has GetAsyncKeyState-derived mask.
+  mov [tasState+84], edx          // diag: overwrite buffer mask with GAKS mask
+  // Also write it to +0x50 (the recorded mask for this frame).
+  mov [tasState+50], edx
+
+  mov esi, edx                    // desired mask
+  mov edi, [tasState+18]          // prev mask
+  mov [tasState+18], esi          // update prev
+  xor edi, esi                    // changed bits
+
+  // --- Buffer write + Action state write ---
+  // Inlined for REC mode 6 source 0. Buffer = [SG+1D5450]+530+30.
+  // Action state = [SG+1D5450]+offset.
+  push ecx
+  mov ecx, [Supreme_Game.dll+1D5450]
+  test ecx, ecx
+  je tr_rec_m6_as_done
+
+  // Action state: LEFT→[ctx+0xC4], RIGHT→[ctx+0xCC], UP→[ctx+0xC8], DOWN→[ctx+0xD0]
+  // Buffer: resolve [ctx+530]+30
+  push eax                          // save eax for buffer ptr
+  mov eax, [ecx+530]
+  test eax, eax
+  jz tr_rec_m6_buf_skip
+  mov eax, [eax+30]
+  test eax, eax
+  jz tr_rec_m6_buf_skip
+
+  // LEFT (bit 0): buf+0x3A, action_state [ctx+0xC4]
+  // Write action_state=1 for pressed, DON'T write for unpressed (leave natural state).
+  test esi, 1
+  jz tr_rec_m6_l0
+  mov byte ptr [eax+3A], 1
+  mov dword ptr [ecx+C4], 1
+  jmp tr_rec_m6_l_done
+tr_rec_m6_l0:
+  mov byte ptr [eax+3A], 0
+tr_rec_m6_l_done:
+  // RIGHT (bit 1): buf+0x3B, action_state [ctx+0xCC]
+  test esi, 2
+  jz tr_rec_m6_r0
+  mov byte ptr [eax+3B], 1
+  mov dword ptr [ecx+CC], 1
+  jmp tr_rec_m6_r_done
+tr_rec_m6_r0:
+  mov byte ptr [eax+3B], 0
+tr_rec_m6_r_done:
+  // UP (bit 2): buf+0x38, action_state [ctx+0xC8]
+  test esi, 4
+  jz tr_rec_m6_u0
+  mov byte ptr [eax+38], 1
+  mov dword ptr [ecx+C8], 1
+  jmp tr_rec_m6_u_done
+tr_rec_m6_u0:
+  mov byte ptr [eax+38], 0
+tr_rec_m6_u_done:
+  // DOWN (bit 3): buf+0x39, action_state [ctx+0xD0]
+  test esi, 8
+  jz tr_rec_m6_d0
+  mov byte ptr [eax+39], 1
+  mov dword ptr [ecx+D0], 1
+  jmp tr_rec_m6_d_done
+tr_rec_m6_d0:
+  mov byte ptr [eax+39], 0
+tr_rec_m6_d_done:
+  // JUMP (bit 4): buf+0x27/0x28 (no action_state for JUMP)
+  test esi, 10
+  jz tr_rec_m6_j0
+  mov byte ptr [eax+27], 1
+  mov byte ptr [eax+28], 1
+  jmp tr_rec_m6_j_done
+tr_rec_m6_j0:
+  mov byte ptr [eax+27], 0
+  mov byte ptr [eax+28], 0
+tr_rec_m6_j_done:
+  // SHIFT (bit 5): buf+0x24/0x25 (no action_state for SHIFT)
+  test esi, 20
+  jz tr_rec_m6_s0
+  mov byte ptr [eax+24], 1
+  mov byte ptr [eax+25], 1
+  jmp tr_rec_m6_s_done
+tr_rec_m6_s0:
+  mov byte ptr [eax+24], 0
+  mov byte ptr [eax+25], 0
+tr_rec_m6_s_done:
+tr_rec_m6_buf_skip:
+  // Buffer ptr null — skip everything
+tr_rec_m6_buf_pop:
+  pop eax
+tr_rec_m6_as_done:
+  pop ecx
+
+  // v0x26022732: Also write action_state for unpressed (=0), and call +3940/+3980
+  // handlers for transitions via cave2_injecting flag. This ensures REC and PLAY
+  // both fire handlers at the same timing (Cave 2), making them symmetric.
+  // Cave 1C blocks WM dispatch's +3940/+3980 for mode=1 inject_mode=6 source=0.
+  // Note: eax and ecx were just popped above. Re-read ctx for action_state writes.
+  push ecx
+  mov ecx, [Supreme_Game.dll+1D5450]
+  test ecx, ecx
+  je tr_rec_m6_as2_done
+  // Write action_state=0 for unpressed keys
+  test esi, 1
+  jnz @f
+  mov dword ptr [ecx+C4], 0
+@@:
+  test esi, 2
+  jnz @f
+  mov dword ptr [ecx+CC], 0
+@@:
+  test esi, 4
+  jnz @f
+  mov dword ptr [ecx+C8], 0
+@@:
+  test esi, 8
+  jnz @f
+  mov dword ptr [ecx+D0], 0
+@@:
+tr_rec_m6_as2_done:
+  pop ecx
+  // Call +3940/+3980 handlers for transitions
+  test edi, edi
+  jz tr_rec_after_inject
+  mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough
+  jmp tr_rec_inject_direct_mode
+
+tr_rec_inject_legacy:
   // When rec_input_source >= 1, the desired mask is in EDX.
   // Inject at this exact point (start of Supreme::Cycle), mirroring playback.
   cmp dword ptr [tasState+5C], 8
@@ -3477,3 +4087,133 @@ tp_return:
 
 HMG_Kernel.dll+497B:
   jmp tasPumpCave
+
+
+// ============================================================================
+// CAVE 4: Position Lock (post-physics)
+// ============================================================================
+// Hooks at SG+0x84B7B (right after physics writes player position).
+// Original overwritten instruction:
+//   mov eax,[ebx+0x1AC]  (6 bytes -> jmp + nop)
+//
+// During playback with poslock enabled (tasState+0x508==1), overwrites
+// player position [ebx+F8/FC/100] with recorded coords from tasCoords.
+// This fires AFTER physics, so the override sticks until next cycle.
+// ebx = player pointer at this hook point (confirmed via HW breakpoint).
+// ============================================================================
+alloc(tasPosLockCave, 256)
+
+tasPosLockCave:
+  // Quick bail: not in playback mode?
+  cmp dword ptr [tasState], 2
+  jne tpl_original
+  // Poslock enabled?
+  cmp dword ptr [tasState+508], 1
+  jne tpl_original
+  // Get current TAS frame index
+  push eax
+  mov eax, [tasState+0C]             // playback_pos (current frame index)
+  cmp eax, [tasState+08]             // past end of recording?
+  jae tpl_restore_eax
+  // Verify this player is the one we're tracking
+  cmp ebx, [tasState+1C]             // current_player_ptr (set by Cave 2)
+  jne tpl_restore_eax
+  // Compute tasCoords + index * 12
+  push edx
+  lea edx, [eax+eax*2]
+  shl edx, 2
+  add edx, tasCoords
+  // Overwrite player position with recorded coords
+  push ecx
+  mov ecx, [edx]                     // recorded X
+  mov [ebx+F8], ecx
+  mov [ebx+104], ecx                 // secondary/prev X
+  mov ecx, [edx+04]                  // recorded Y
+  mov [ebx+FC], ecx
+  mov [ebx+108], ecx                 // secondary/prev Y
+  mov ecx, [edx+08]                  // recorded Z
+  mov [ebx+100], ecx
+  mov [ebx+10C], ecx                 // secondary/prev Z
+  // Also write to physics sub-object source position
+  // [ebx+0x110] = physics object, position at +0x3B4, prev at +0x3C0
+  push edi
+  mov edi, [ebx+110]                 // physics sub-object
+  mov ecx, [edx]                     // X
+  mov [edi+3B4], ecx
+  mov [edi+3C0], ecx                 // prev X
+  mov ecx, [edx+04]                  // Y
+  mov [edi+3B8], ecx
+  mov [edi+3C4], ecx                 // prev Y
+  mov ecx, [edx+08]                  // Z
+  mov [edi+3BC], ecx
+  mov [edi+3C8], ecx                 // prev Z
+  pop edi
+  inc dword ptr [tasState+50C]        // diag: poslock writes count
+  pop ecx
+  pop edx
+tpl_restore_eax:
+  pop eax
+tpl_original:
+  mov eax,[ebx+000001AC]             // original instruction
+  jmp tpl_return
+
+label(tpl_return)
+registersymbol(tpl_return)
+
+Supreme_Game.dll+84B7B:
+  jmp tasPosLockCave
+  nop
+tpl_return:
+
+
+// ============================================================================
+// CAVE 5: Fixed Tick Count (deterministic physics)
+// ============================================================================
+// Hooks at Supreme.exe+25C7A (the main game loop's tick count calculation).
+// Original code:
+//   00425C7A: call 0046204C    (float-to-int: elapsed_time * 100 → tick count)
+//   00425C7F: mov esi, eax     (esi = tick count)
+// Total: 7 bytes → jmp (5) + 2 nop
+//
+// During TAS playback (tasState==2), forces tick count to a fixed value (2).
+// This eliminates non-determinism from variable render frame timing.
+// When not in playback, passes through the original calculation.
+//
+// The game measures real wall-clock time between render frames, divides by
+// 0.01s, and runs that many Supreme::Cycle calls per frame. Variable tick
+// counts are the ROOT CAUSE of physics drift between recording and playback.
+// ============================================================================
+alloc(tasFixedTickCave, 128)
+
+tasFixedTickCave:
+  // Always compute the real tick count first (maintains FPU stack)
+  call 0046204C
+  // Diagnostics: always accumulate real tick count and frame count
+  add [tasState+524], eax             // +0x524: sum of real (unforced) ticks
+  inc dword ptr [tasState+52C]        // +0x52C: render frame count
+  // Check force-fixed-tick flag (tasState+0x520): set by Lua before F5 restart
+  // so the restart sequence runs at deterministic tick rate too.
+  cmp dword ptr [tasState+520], 0
+  jne tft_fixed
+  // If in TAS mode (recording OR playback), override with fixed tick count
+  cmp dword ptr [tasState], 1
+  je tft_fixed
+  cmp dword ptr [tasState], 2
+  je tft_fixed
+  // Normal: pass through computed tick count
+  mov esi, eax
+  jmp tft_resume
+tft_fixed:
+  // Force exactly 2 ticks per frame (matches typical ~200Hz at ~100FPS)
+  mov esi, 2
+  add [tasState+528], esi             // +0x528: sum of forced ticks applied
+  jmp tft_resume
+
+label(tft_resume)
+registersymbol(tft_resume)
+
+Supreme.exe+25C7A:
+  jmp tasFixedTickCave
+  nop
+  nop
+tft_resume:

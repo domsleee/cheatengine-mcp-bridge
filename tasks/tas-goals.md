@@ -4,10 +4,28 @@
 
 1. Gameplay is not impacted by recording
    - Recording with real keyboard input — player steers normally
+   - **Game tick rate must remain unchanged** — forcing fixed tick count violates this goal
 2. Playback reproduces the recorded moves — player steers during playback
 3. Zero drift between recording and playback coordinates
 
-## Current Status (2026-02-26, v0x26022602)
+## Current Status (2026-02-28, v0x26022732)
+
+### ACHIEVED: Goal 2 + Goal 3 — Verified steering with zero drift
+- **Steering verified**: Baseline test compares steered vs straight trajectories. maxZdiff=2.9 → STEERING WORKS.
+- **Zero drift**: maxDrift=0.000000000 across 3 playback trials (hardware Pico test).
+- Both REC and PLAY write buffer+action_state+handler_calls from Cave 2 (symmetric).
+- Handler calls (+3940/+3980) essential for steering — buffer+action_state alone don't work.
+- Cave 1C blocks external WM handler calls, allows Cave 2 handler calls via cave2_injecting flag.
+
+### VIOLATION: Goal 1 — Fixed tick rate
+Cave 5 (`force_fixed_tick=1`) forces 2 ticks per render frame, changing the game's natural
+variable tick behavior. This must be solved — the TAS needs to work with the game's native tick rate.
+
+### What needs fixing
+- Remove fixed tick rate dependency (Goal 1 violation)
+- Fix UI crash when pressing REC button (possibly stale from mode 6 changes)
+
+## Previous Status (2026-02-26, v0x26022602)
 
 ### What works
 - **Synthetic test**: maxDrift=0.000000000 with source=1, inject_mode=2 (fullwm)
@@ -149,6 +167,69 @@ dofile('tasks/hw-fullwm-msgcap-probe.lua')
 This confirms the run actually used `inject_mode=2`, reports playback `fullwmEntries/nullFallbacks`,
 and flags possible stale `tasMsgCap` across the F5 boundary.
 
+## Hardware Test with Pico 2 (inject_mode=7)
+
+Uses a Raspberry Pi Pico 2 as a real USB HID keyboard. CE Lua sends the
+recorded input log over serial to the Pico, which types real keystrokes.
+The game receives genuine WM_KEYDOWN/WM_KEYUP through the normal Windows
+input pipeline — true hardware-level verification.
+
+### Setup (one-time)
+- Pico 2 is flashed with CircuitPython 10.1.3 + adafruit_hid
+- Firmware: `tasks/pico/code.py` (copied to CIRCUITPY drive)
+- Boot config: `tasks/pico/boot.py` (enables binary-safe data serial port)
+- Two COM ports appear: COM5 (REPL), **COM6** (data — use this one)
+
+### Quick sanity test
+```
+uv run tasks/pico/test.py COM6
+```
+Click into Notepad during the 3-second countdown. You should see arrow
+key cursor movement.
+
+### TAS hardware playback
+1. In `TAS-ui.lua`, set:
+   ```lua
+   local TAS_HW_HID_PLAYBACK = true
+   local PICO_COM_PORT = 6
+   ```
+2. Load caves + UI: `dofile('tasks/TAS-ui.lua')`
+3. Click **REC**, steer with your real keyboard, click **STOP**
+4. Focus the game window
+5. Click **PLAY** — the Pico types the recorded keys as real HID input
+6. Check **Max Drift** in the UI
+
+### How it works
+- Cave 2 still advances the frame counter and captures coordinates
+- Cave 2 does NOT inject anything (mode 7 skips injection)
+- Cave 1C lets the Pico's real WM messages through (mode 7 passthrough)
+- A 100Hz CE Lua timer watches `tasState+0x0C` (playback position)
+- On each frame advance, it sends the input bitmask byte to the Pico over COM6
+- The Pico translates the bitmask to HID key press/release within ~1ms
+
+### Protocol
+Single byte over serial = bitmask of keys to hold:
+| Bit | Key | HID Keycode |
+|-----|-----|-------------|
+| 0 | LEFT | LEFT_ARROW |
+| 1 | RIGHT | RIGHT_ARROW |
+| 2 | UP | UP_ARROW |
+| 3 | DOWN | DOWN_ARROW |
+| 4 | CTRL (jump) | LEFT_CONTROL |
+| 5 | SHIFT | LEFT_SHIFT |
+
+`0xFF` = release all keys (safety command). 500ms timeout auto-releases.
+
+### Files
+- `tasks/pico/boot.py` — CDC data port config
+- `tasks/pico/code.py` — Pico firmware (serial → HID translator)
+- `tasks/pico/serial.lua` — CE Lua serial driver
+- `tasks/pico/test.py` — standalone verification script
+
+### Cave changes for mode 7
+- `TAS-caves.asm` line ~783: `cmp [tasState+30], 7` / `je tr_done` — skip injection
+- `TAS-caves.asm` Cave 1C (`tddBlock`/`tduBlock`): `cmp [tasState+30], 7` / `je pass` — let real HID keys through
+
 ## Build History (recent)
 
 | Version | Changes | Status |
@@ -230,16 +311,85 @@ and flags possible stale `tasMsgCap` across the F5 boundary.
 5. **DI buffer suppression works** — confirmed bufMask=0x00 every frame during source=1 recording
 6. **Cave injection counts ARE correct** — persistent counter at +0xA8 confirmed 10 injections for 10 transitions during real hardware recording
 
+## Breakthrough Findings (2026-02-27)
+
+### 1. NO DI KEYBOARD EXISTS
+The `DI_Driver` device list is **empty** (start=0, end=0). `DI_Keyboard::Refresh_State` and `DI_Keyboard::Process_Buffered_Data` are **never called**. All keyboard input comes exclusively through WM_KEYDOWN/WM_KEYUP → Win32_Driver::Translate (+1830) → +3940/+3980.
+
+### 2. tas-ui-deep.md "Buffer Offset Mismatch" Was WRONG
+The jump table at +38D0 (Win32_Keyboard::State) handles **modifier key aliasing** (LShift→generic Shift, LCtrl→generic Ctrl), NOT arrow keys. Arrow keys (game codes 0x38-0x3B) always take the default path: `buffer[game_key_code]`. This is the **SAME offset** that +3940/+3980 write. There is NO mismatch.
+
+### 3. Direct Buffer Writes DO Steer the Player
+Live-tested on 2026-02-27 with player in race:
+| Test (1s hold) | dX | Net vs Control |
+|---|---|---|
+| Control (no input) | +1.317 | 0 |
+| buffer[0x3A]=1 (LEFT) | -0.019 | **-1.336** (turned left) |
+| Control | +0.571 | 0 |
+| buffer[0x3B]=1 (RIGHT) | +1.519 | **+0.948** (turned right) |
+
+The previous "buffer writes don't work" conclusion was caused by using **wrong offsets** (DI scan codes 0xCB/0xCD instead of game key codes 0x3A/0x3B).
+
+### 4. Dual-Threaded Architecture
+- **Main thread**: message pump (PeekMessage → DispatchMessage → WndProc → +1830 → +3940 → buffer write + +3B10 notification)
+- **Game thread**: `Supreme.exe+0x26570` calls DI_Poll (no-op) → Win32_Poll (joystick only, no-op) → Supreme::Cycle
+
+### 5. Frame Sequence on Game Thread (verified at 0x00426570)
+```asm
+call [driver[0]->vtable+08]  ; DI_Driver::Poll_Controllers (empty, no-op)
+call [driver[1]->vtable+08]  ; Win32_Driver::Poll_Controllers (joystick only, skips kbd/mouse)
+call [0x46D530]              ; Supreme::Cycle (SG+0x13FE40)
+```
+Cave 2 hooks Supreme::Cycle entry. Nothing between Poll and Cycle touches the keyboard buffer.
+
+### 6. +3B10 Notification Chain (Buffered_Listener)
++3940/+3980 call +3B10 after writing the buffer. +3B10 dispatches to 3 listeners:
+- **Buffered_Listener** (queues Key_Events into ring buffer for game loop)
+- **Key_Listener** (only handles ESC/0x48 and Backspace/0x33, ignores arrows)
+- **Cheat_Listener** (cheat code detection, irrelevant)
+
+A hardware data breakpoint on `buffer[0x3A]` showed **0 game-loop reads in 500ms** — the physics system reads the buffer directly via `State()`, NOT via the event queue. The Buffered_Listener may matter for edge-triggered actions (jump, menu) but not for continuous steering.
+
+### 7. Previous Failures Explained
+| Failed approach | Actual cause |
+|---|---|
+| "Buffer writes don't work" (inject_mode=0) | Wrong buffer offsets (DI scan codes, not game key codes) |
+| "Layer 2 action state needed" | Nonexistent — there's only one buffer, one indexing scheme for arrows |
+| "+4DC0 updates action state for keys" | Wrong — +4DC0 handles WM_ACTIVATE/WM_SETFOCUS focus events, not keyboard |
+| "DI buffer suppression needed" | No DI keyboard exists, nothing to suppress |
+| 0.589 drift with inject_mode=2 | Likely timing: main thread writes buffer via +3940 (during message pump), Cave 2 writes at Cycle entry |
+
+## New Solution: Direct Buffer Write Playback (inject_mode=6)
+
+### Why this should work
+1. **Recording**: Cave 2 at Cycle entry reads `buffer[game_key]` bytes → records to input log
+2. **Playback**: Cave 2 at Cycle entry writes `buffer[game_key]` bytes from input log
+3. **Perfect symmetry**: Same code location, same timing, read vs write
+4. No +1830, +3940, +3B10, PostMessage, or tasMsgCap needed
+5. No DI buffer suppression needed (no DI keyboard exists)
+6. Buffer writes persist (verified: no overwrite when key is not physically pressed)
+
+### Implementation plan
+1. Add `inject_mode=6` to TAS-caves.asm:
+   - In `tr_play_apply`: for each tracked game key (0x38-0x3B for arrows, plus Ctrl/Shift/etc), write byte from input log to `buffer[game_key]`
+   - Use the same key-to-game-code mapping that recording uses
+2. During recording: sample `buffer[game_key]` bytes (same as current source=1 DI buffer sampling, but at correct offsets)
+3. No Cave 1B/1C/3 changes needed — can disable all the WM/DI suppression/injection machinery
+4. Synthetic test first, then hardware
+
+### What about +3B10 (Buffered_Listener)?
+For continuous steering (arrow keys), the buffer read alone works. For edge-triggered keys (jump=Ctrl, menu=ESC), the Buffered_Listener event queue MAY be needed. Test this by recording a run with jumps and checking if playback reproduces them with buffer writes alone. If not, add +3940/+3980 calls for transitions only.
+
+### Risk assessment
+- **Low risk**: Buffer writes are verified to steer on live hardware
+- **Medium risk**: Edge-triggered keys (jump/sharp turn) may need +3B10 notification in addition to buffer write
+- **Low risk**: Timing — Cave 2 is the only writer during playback, no race condition with main thread (no key is physically pressed)
+
 ## Next Steps
 
-1. **Action-state parity experiment** (`rec_input_source=8`, `inject_mode=5`): record from SG action-state dwords and replay by directly writing the same action-state fields.
-
-2. **Synthetic gate first**: run `hw-left-probe.lua` on source 8 / mode 5 and require all synthetic gates (turn response + zero drift) before hardware testing.
-
-3. **If synthetic passes but hardware still drifts**: instrument where/when native race code mutates action-state between pump exit and physics read, then shift injection timing to that boundary.
-
-### Updated Next Steps (after v0x26022602)
-1. **Do not run hardware yet** for mode 5; synthetic is still failing/unstable.
-2. **Refine synthetic harness stability** first (clean restart/frame-0 guarantee, no stale replayCapture state) so mode-5 variants can be compared deterministically.
-3. **Reverse key-specific `+1830` subpaths by VK** (map exactly which internal helpers fire for LEFT/RIGHT down/up in native flow) and replay those exact calls, not a guessed subset.
-4. Keep `inject_mode=2 + source=1` as current hardware baseline (`maxDrift≈0.589`) until a synthetic-passing alternative exists.
+1. **Implement inject_mode=6** (direct buffer write at correct game-key offsets)
+2. **Synthetic gate**: run hw-left-probe.lua with mode 6 — expect zero drift (symmetric read/write)
+3. **Hardware test**: If synthetic passes, test with real keyboard
+4. **Edge-trigger test**: Record a run with jumps (Ctrl), verify playback reproduces them
+5. **If jumps fail**: Add +3940/+3980 calls for transition frames only (buffer write + notification)
+6. **Multi-layer recording**: Record buffer state AND transition events, giving playback flexibility

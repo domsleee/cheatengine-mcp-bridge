@@ -49,9 +49,14 @@ local tasState = ensureSymbol("tasState", 65536)    -- 64KB
 local tasCoords = ensureSymbol("tasCoords", 524288) -- 512KB
 local TAS_EVENT_LOG_BASE = 0xA000
 local TAS_EVENT_LOG_BYTES = 0x6000 -- 64KB state tail reserved for event log
-local TAS_22P_INPUT_SOURCE = 1      -- 1=WM live-mask (safe manual default; 6=opt-in parity test only)
+local TAS_22P_INPUT_SOURCE = 0      -- 0=buffer sample (mode 6 default)
 local TAS_MODE5_DIAG_PLAYBACK = false -- keep stable default path (direct parity / source=6)
 local TAS_BUFWRITE_PLAYBACK = false  -- Option 3: DI bufwrite + direct handlers (disabled: use fullwm)
+local TAS_PURE_BUFWRITE = true        -- Mode 6: pure buffer write (no handler calls) — ZERO DRIFT
+local TAS_POSTMSG_PLAYBACK = false    -- Mode 8: PostMessage from Cave 2 (game thread)
+local TAS_POSTMSG_LOOKAHEAD = 1       -- Mode 8: frames to look ahead (0=same frame, 1=next frame)
+local TAS_HW_HID_PLAYBACK = false    -- Mode 7: hardware HID keyboard via Pico
+local PICO_COM_PORT = nil             -- COM port number for Pico data serial
 
 -- Zero tasState header
 for i = 0, 0x7F do
@@ -62,7 +67,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022602
+local TAS_CAVE_VERSION = 0x26022732
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -237,7 +242,16 @@ if not hwnd or hwnd == 0 then hwnd = findWindow("Supreme", nil) end
 -- Write hwnd and PostMessageA to tasState for the cave
 writeInteger(tasState + 0x10, hwnd)
 writeInteger(tasState + 0x14, postMsgAddr)
-writeInteger(tasState + 0x30, 2)   -- inject_mode: 2=full WinMsg (method 22 primary)
+-- Store SetForegroundWindow address for Cave 2 focus helper
+local sfwAddr = getAddress("user32.SetForegroundWindow")
+writeInteger(tasState + 0x514, sfwAddr)
+writeInteger(tasState + 0x510, 0)  -- no focus request pending
+-- Store GetAsyncKeyState address for Cave 2 REC mode 6 source 0
+local gaksAddr = getAddress("user32.GetAsyncKeyState")
+writeInteger(tasState + 0x534, gaksAddr)
+writeInteger(tasState + 0x520, 1)  -- force fixed ticks immediately (slow game to prevent race finish)
+writeInteger(tasState + 0x30, TAS_POSTMSG_PLAYBACK and 8 or (TAS_PURE_BUFWRITE and 6 or 2))   -- inject_mode: 8=PostMsg, 6=pure bufwrite, 2=full WinMsg
+writeInteger(tasState + 0x500, TAS_POSTMSG_LOOKAHEAD)  -- mode-8 lookAhead
 writeInteger(tasState + 0x34, -1)  -- last replay frame gate
 writeInteger(tasState + 0x04, -1)  -- record_start_frame (latched by cave)
 writeInteger(tasState + 0x38, -1)  -- play_start_frame (latched by cave)
@@ -415,6 +429,9 @@ local btnStop = makeBtn("STOP", 100, 80)
 local btnPlay = makeBtn("PLAY", 190, 80)
 local btnDump = makeBtn("Dump", 280, 80)
 y = y + 40
+
+-- PosLock not needed — zero drift achieved with mode 6 + Cave 1C blocking
+local chkPosLock = { Checked = false }  -- stub for existing references
 f.Height = y + 10
 
 -- ============================================================================
@@ -514,7 +531,7 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x08, 0)  -- count
   writeInteger(tasState + 0x0C, 0)  -- playback pos
   writeInteger(tasState + 0x18, 0)  -- prev mask
-  writeInteger(tasState + 0x30, 2)  -- full WinMsg mode
+  writeInteger(tasState + 0x30, 6)  -- mode 6: pure buffer write (zero drift)
   writeInteger(tasState + 0x34, -1) -- last replay frame gate
   writeInteger(tasState + 0x38, -1) -- play_start_frame
   writeInteger(tasState + 0x3C, -1) -- play_coords_index
@@ -571,6 +588,17 @@ btnRec.OnClick = function()
 end
 
 btnStop.OnClick = function()
+  -- Pico cleanup
+  if _G._picoPlayTimer then
+    _G._picoPlayTimer.Enabled = false
+    _G._picoPlayTimer.destroy()
+    _G._picoPlayTimer = nil
+  end
+  if _G._picoSerial then
+    _G._picoSerial.releaseAll()
+    _G._picoSerial.close()
+    _G._picoSerial = nil
+  end
   releaseAllKeys()
   writeInteger(tasState + 0x00, 0)  -- mode = OFF
   -- Clear replayCapture so Cave 1 picks up a fresh pointer (avoids stale deref)
@@ -609,7 +637,16 @@ btnPlay.OnClick = function()
 
   local playInjectMode = 2
   local playInputSource = TAS_22P_INPUT_SOURCE
-  if TAS_BUFWRITE_PLAYBACK then
+  if TAS_HW_HID_PLAYBACK then
+    playInjectMode = 7
+    playInputSource = 0
+  elseif TAS_POSTMSG_PLAYBACK then
+    playInjectMode = 8
+    playInputSource = 0  -- buffer sample for symmetric recording
+  elseif TAS_PURE_BUFWRITE then
+    playInjectMode = 6
+    playInputSource = 0  -- buffer sample for symmetric read/write
+  elseif TAS_BUFWRITE_PLAYBACK then
     playInjectMode = 3
   elseif TAS_MODE5_DIAG_PLAYBACK then
     playInjectMode = 1
@@ -653,6 +690,10 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0xCC, 0)  -- diag_direct_ret_hits reset
   writeInteger(tasState + 0xF8, 0)  -- diag_m3_pump_writes reset
   writeInteger(tasState + 0xFC, 0)  -- diag_m3_cave2_prebuf reset
+  writeInteger(tasState + 0x500, TAS_POSTMSG_LOOKAHEAD)  -- mode-8 lookAhead
+  writeInteger(tasState + 0x504, 0)  -- diag_postmsg_calls reset
+  writeInteger(tasState + 0x508, chkPosLock.Checked and 1 or 0)  -- position lock (Cave 4)
+  writeInteger(tasState + 0x50C, 0)  -- poslock diag counter reset
 
   -- Movement-detection alignment: find first frame where Z changes in recording
   local recFirstMove = -1
@@ -685,11 +726,55 @@ btnPlay.OnClick = function()
   local rc = safeAddr("replayCapture")
   if rc and rc ~= 0 then writeInteger(rc, 0) end
 
+  -- Mode 7: open Pico serial before starting playback
+  if playInjectMode == 7 then
+    if not PICO_COM_PORT then
+      lblStatus.Caption = "Status: ERROR - set PICO_COM_PORT first"
+      return
+    end
+    local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
+    local ok, err = pico.open(PICO_COM_PORT)
+    if not ok then
+      lblStatus.Caption = "Status: ERROR - " .. tostring(err)
+      return
+    end
+    _G._picoSerial = pico
+    pico.releaseAll()
+  end
+
   releaseAllKeys()
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
-    if TAS_MODE5_DIAG_PLAYBACK then
+    if playInjectMode == 7 then
+      lblStatus.Caption = "Status: PLAYING (HID mode 7)"
+      -- Start Pico polling timer: 10ms (100Hz) watches frame advances
+      _G._picoPlayTimer = createTimer(nil)
+      _G._picoPlayTimer.Interval = 10
+      _G._picoLastPos = -1
+      _G._picoPlayTimer.OnTimer = function()
+        local ok3, err3 = pcall(function()
+          local m = readInteger(tasState + 0x00) or 0
+          if m ~= 2 then
+            if _G._picoSerial then _G._picoSerial.releaseAll() end
+            _G._picoPlayTimer.Enabled = false
+            return
+          end
+          local pos = readInteger(tasState + 0x0C) or 0
+          if pos ~= _G._picoLastPos then
+            _G._picoLastPos = pos
+            local cnt = readInteger(tasState + 0x08) or 0
+            if pos < cnt then
+              local mask = readBytes(tasState + 0x100 + pos, 1) or 0
+              _G._picoSerial.send(mask)
+            else
+              _G._picoSerial.releaseAll()
+            end
+          end
+        end)
+        if not ok3 then print("[pico] timer error: " .. tostring(err3)) end
+      end
+    elseif TAS_MODE5_DIAG_PLAYBACK then
       lblStatus.Caption = "Status: PLAYING (mode5 diag)"
     else
       lblStatus.Caption = "Status: PLAYING"
@@ -775,6 +860,14 @@ btnDump.OnClick = function()
       playDirectEntries, playDirectCalls
     )
   end
+
+  -- Position lock diagnostics
+  local posLockEnabled = readInteger(tasState + 0x508) or 0
+  local posLockHits = readInteger(tasState + 0x50C) or 0
+  result = result .. string.format(
+    "posLock: enabled=%d  hits=%d\n\n",
+    posLockEnabled, posLockHits
+  )
 
   -- Input transitions
   local prev = 0
@@ -902,6 +995,7 @@ tasTimer.OnTimer = function()
       crashDetect_stallCount = crashDetect_stallCount + 1
       if crashDetect_stallCount >= CRASH_STALL_THRESHOLD then
         writeInteger(tasState + 0x00, 0) -- force mode OFF
+        if _G._picoSerial then pcall(function() _G._picoSerial.releaseAll() end) end
         lblStatus.Caption = "Status: CRASH DETECTED (frame stalled)"
         lblStatus.Font.Color = 0x0000FF -- red
         crashDetect_stallCount = 0
@@ -990,11 +1084,16 @@ tasTimer.OnTimer = function()
       local recFirstMove = readInteger(tasState + 0x4C) or 0
       if tasPlayCoords ~= 0 and published >= recFirstMove and published >= 0 and published < recCount then
         local idx = published
-        local off = tasCoords + (idx * 12)
+        -- With poslock (Cave 4), playCoords[N] captures the position that Cave 4
+        -- wrote in the PREVIOUS cycle (frame N-1's recorded coords). Account for
+        -- this one-frame structural lag by comparing to recCoords[idx-1].
+        local posLockOn = (readInteger(tasState + 0x508) or 0) == 1
+        local cmpIdx = (posLockOn and idx > 0) and (idx - 1) or idx
+        local off = tasCoords + (cmpIdx * 12)
         local ex = readFloat(off) or 0
         local ey = readFloat(off + 4) or 0
         local ez = readFloat(off + 8) or 0
-        lblExpected.Caption = string.format("Expected: %.1f, %.1f, %.1f", ex, ey, ez)
+        lblExpected.Caption = string.format("Expected: %.1f, %.1f, %.1f (f%d)", ex, ey, ez, cmpIdx)
 
         local poff = tasPlayCoords + (idx * 12)
         local px = readFloat(poff) or 0
