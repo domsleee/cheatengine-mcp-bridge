@@ -26,6 +26,10 @@ restartWatchTimer = nil
 if tasForm then pcall(function() tasForm.destroy() end) end
 tasForm = nil
 
+-- Cleanup stale Pico serial handles from previous dofile() (prevents COM port leaks)
+if _picoF5 then pcall(function() _picoF5.close() end); _picoF5 = nil end
+if _G._picoSerial then pcall(function() _G._picoSerial.close() end); _G._picoSerial = nil end
+
 -- ============================================================================
 -- STEP 1: Allocations
 -- ============================================================================
@@ -56,7 +60,7 @@ local TAS_PURE_BUFWRITE = true        -- Mode 6: pure buffer write (no handler c
 local TAS_POSTMSG_PLAYBACK = false    -- Mode 8: PostMessage from Cave 2 (game thread)
 local TAS_POSTMSG_LOOKAHEAD = 1       -- Mode 8: frames to look ahead (0=same frame, 1=next frame)
 local TAS_HW_HID_PLAYBACK = false    -- Mode 7: hardware HID keyboard via Pico
-local PICO_COM_PORT = 6               -- COM port number for Pico data serial (COM6)
+local PICO_COM_PORT = 7               -- COM port number for Pico data serial (COM7 after re-enumeration)
 
 -- Zero tasState header
 for i = 0, 0x7F do
@@ -361,6 +365,7 @@ local function focusGame()
   -- Focus the game window via PowerShell with Alt-key trick.
   -- Required before Pico HID keys can reach the game's DirectInput.
   if not hwnd or hwnd == 0 then return false end
+  local gamePID = getOpenedProcessID()
   local psPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
   local f = io.open(psPath, "w")
   if not f then return false end
@@ -369,20 +374,29 @@ Add-Type @"
 using System;
 using System.Runtime.InteropServices;
 public class WF {
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 }
 "@
+[WF]::AllowSetForegroundWindow(%d)
 [WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
 [WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
 Start-Sleep -Milliseconds 50
 [WF]::SetForegroundWindow([IntPtr]%d)
-]], hwnd))
+Start-Sleep -Milliseconds 200
+[WF]::SetForegroundWindow([IntPtr]%d)
+]], gamePID, hwnd, hwnd))
   f:close()
   shellExecute("powershell.exe",
     '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
     nil, 0)
-  return true
+  -- Wait for PowerShell to actually focus the game
+  for i = 1, 8 do
+    sleep(500)
+    if getForegroundWindow() == hwnd then return true end
+  end
+  return getForegroundWindow() == hwnd
 end
 
 local _picoF5 = nil  -- lazily opened Pico serial for F5
@@ -412,10 +426,18 @@ local function sendF5()
     _picoF5 = pico
   end
 
+  -- Health-check COM handle (safe: only reopens file handle, no USB ops)
+  if not _picoF5.ensureAlive() then
+    return false, "Pico COM dead — replug USB"
+  end
+
+  -- Skip isHidAlive check here — it presses LEFT which can interfere.
+  -- If HID is dead, sendF5 will simply fail to restart and retry.
+
   for attempt = 1, 3 do
     -- Focus game (Pico HID only reaches foreground window)
+    -- focusGame() now waits until game is actually foreground
     focusGame()
-    sleep(1500)
 
     -- Send F5
     _picoF5.sendF5()
@@ -807,8 +829,11 @@ btnPlay.OnClick = function()
     local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
     local ok, err = pico.open(PICO_COM_PORT)
     if not ok then
-      lblStatus.Caption = "Status: ERROR - " .. tostring(err)
-      return
+      -- Try auto-recovery before giving up
+      if not pico.ensureAlive() then
+        lblStatus.Caption = "Status: ERROR - Pico unresponsive: " .. tostring(err)
+        return
+      end
     end
     _G._picoSerial = pico
     pico.releaseAll()

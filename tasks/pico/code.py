@@ -6,6 +6,7 @@
 import usb_hid
 import usb_cdc
 import time
+import microcontroller
 from adafruit_hid.keyboard import Keyboard
 from adafruit_hid.keycode import Keycode
 
@@ -35,6 +36,12 @@ while True:
         # only process the last byte (most recent command)
         cmd = data[-1]
         last_rx_time = time.monotonic()
+
+        if cmd == 0xFE:
+            # Hardware reset: full USB re-enumeration (equivalent to replug)
+            kbd.release_all()
+            microcontroller.reset()
+            # never reached
 
         if cmd == 0xFF:
             kbd.release_all()

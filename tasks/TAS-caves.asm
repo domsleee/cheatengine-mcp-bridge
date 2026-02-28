@@ -133,7 +133,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26022809
+  dd 26022816
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -454,8 +454,12 @@ alloc(tasDirectUpCave, 256, HMG_Cetsup_Win32.dll+3980)
 registersymbol(tasDirectUpCave)
 label(tddLog)
 label(tddPass)
+label(tddBlock)
+label(tddBlockRec)
 label(tduLog)
 label(tduPass)
+label(tduBlock)
+label(tduBlockRec)
 
 HMG_Cetsup_Win32.dll+3940:
   jmp tasDirectDownCave
@@ -466,19 +470,26 @@ HMG_Cetsup_Win32.dll+3980:
   nop
 
 tasDirectDownCave:
-  // During playback (mode=2), block EXTERNAL direct handlers.
-  // During recording (mode=1), let all input through — player steers normally.
-  // Allow through when Cave 2 is injecting (cave2_injecting flag at +0x80).
+  // Block EXTERNAL +3940 during both REC (mode=1, inject_mode=6) and PLAY (mode=2).
+  // During REC, Cave 2 reads GAKS and calls +3940/+3980 itself — external WM dispatch
+  // calls are redundant and cause double-fire (drift between REC and PLAY).
+  // Allow through when Cave 2 sets cave2_injecting flag (tasState+0x80).
+  cmp dword ptr [tasState+80], 0
+  jne tddPass                     // Cave 2 injection: always let through
   cmp dword ptr [tasState], 2
   je tddBlock
-  jmp tddPass
+  cmp dword ptr [tasState], 1
+  je tddBlockRec
+  jmp tddPass                     // mode=0: not recording/playing, pass through
+tddBlockRec:
+  cmp dword ptr [tasState+30], 6
+  je tddBlock                     // REC inject_mode=6: block (Cave 2 handles via GAKS)
+  jmp tddPass                     // Other inject modes: pass through
 tddBlock:
   cmp dword ptr [tasState+30], 7
   je tddPass                      // Mode 7: let real HID keyboard through
   cmp dword ptr [tasState+30], 8
   je tddPass                      // Mode 8: PostMessage WM flow — let through
-  cmp dword ptr [tasState+80], 0
-  jne tddPass                     // Cave 2 injection: let through
   inc dword ptr [tasState+C0]
   ret 000C
 tddLog:
@@ -495,18 +506,24 @@ tddPass:
   jmp HMG_Cetsup_Win32.dll+3946
 
 tasDirectUpCave:
-  // During playback (mode=2), block EXTERNAL direct handlers.
-  // During recording (mode=1), let all input through — player steers normally.
+  // Block EXTERNAL +3980 during both REC (mode=1, inject_mode=6) and PLAY (mode=2).
+  // Same logic as tasDirectDownCave — see comments there.
+  cmp dword ptr [tasState+80], 0
+  jne tduPass                     // Cave 2 injection: always let through
   cmp dword ptr [tasState], 2
   je tduBlock
+  cmp dword ptr [tasState], 1
+  je tduBlockRec
+  jmp tduPass                     // mode=0: pass through
+tduBlockRec:
+  cmp dword ptr [tasState+30], 6
+  je tduBlock                     // REC inject_mode=6: block
   jmp tduPass
 tduBlock:
   cmp dword ptr [tasState+30], 7
   je tduPass                      // Mode 7: let real HID keyboard through
   cmp dword ptr [tasState+30], 8
   je tduPass                      // Mode 8: PostMessage WM flow — let through
-  cmp dword ptr [tasState+80], 0
-  jne tduPass                     // Cave 2 injection: let through
   inc dword ptr [tasState+C4]
   ret 000C
 tduLog:
@@ -4219,15 +4236,25 @@ tpl_return:
 //   00425C7F: mov esi, eax     (esi = tick count)
 // Total: 7 bytes → jmp (5) + 2 nop
 //
-// During TAS playback (tasState==2), forces tick count to a fixed value (2).
-// This eliminates non-determinism from variable render frame timing.
-// When not in playback, passes through the original calculation.
+// During REC: passes natural tick count through AND logs the clamped value
+// per render frame into tasTickLog. During PLAY: replays the logged tick
+// counts from REC, ensuring identical tick grouping per render frame.
 //
-// The game measures real wall-clock time between render frames, divides by
-// 0.01s, and runs that many Supreme::Cycle calls per frame. Variable tick
-// counts are the ROOT CAUSE of physics drift between recording and playback.
+// The game computes ticks = (int)(elapsed_seconds * 100), clamped to 0-20.
+// At high FPS this is 1-2 ticks/frame; at low FPS (CE Lua contention) it
+// can be 5-10+. This variable grouping causes physics drift because the
+// per-tick delta_time depends on grouping. Replaying the exact sequence
+// eliminates this.
+//
+// Layout:
+//   tasState+0x520: force_fixed_tick (0=off, N=force N ticks/frame)
+//   tasState+0x524: sum of real (unforced) ticks (diagnostic)
+//   tasState+0x528: sum of forced/replayed ticks (diagnostic)
+//   tasState+0x52C: render frame count (diagnostic)
+//   tasState+0x530: tick log index (reset by Lua before REC/PLAY)
+//   tasTickLog:     dword array, one entry per render frame (32KB = 8192 frames)
 // ============================================================================
-alloc(tasFixedTickCave, 128)
+alloc(tasFixedTickCave, 256)
 
 tasFixedTickCave:
   // Always compute the real tick count first (maintains FPU stack)
@@ -4235,22 +4262,31 @@ tasFixedTickCave:
   // Diagnostics: always accumulate real tick count and frame count
   add [tasState+524], eax             // +0x524: sum of real (unforced) ticks
   inc dword ptr [tasState+52C]        // +0x52C: render frame count
-  // Check force-fixed-tick flag (tasState+0x520): set by Lua before F5 restart
-  // so the restart sequence runs at deterministic tick rate too.
+  // Check force-fixed-tick (tasState+0x520): 0=natural, N=force N ticks/frame.
+  // Lua controls this: set to 2 for deterministic PLAY, 0 for natural REC.
   cmp dword ptr [tasState+520], 0
   jne tft_fixed
-  // If in TAS mode (recording OR playback), override with fixed tick count
-  cmp dword ptr [tasState], 1
-  je tft_fixed
-  cmp dword ptr [tasState], 2
-  je tft_fixed
-  // Normal: pass through computed tick count
+  // Natural: pass through computed tick count, but clamp __ftol garbage.
+  // __ftol returns garbage (negative or huge) when the float exceeds int32 range,
+  // which happens after the game runs for a while. The game's existing clamp at
+  // +25C81 (cmp esi,14; ja → mov esi,14) catches huge positive but treats negative
+  // as unsigned-huge → always 20 ticks/frame → game runs in slow motion.
+  // Fix: clamp esi to [0, 20]. esi=0 is fine (game skips tick loop at +25C8E).
   mov esi, eax
+  test esi, esi
+  jge tft_clamp_hi
+  xor esi, esi
   jmp tft_resume
+tft_clamp_hi:
+  cmp esi, 14
+  jbe tft_resume
+  mov esi, 14
+  jmp tft_resume
+
 tft_fixed:
-  // Force exactly 2 ticks per frame (matches typical ~200Hz at ~100FPS)
-  mov esi, 2
-  add [tasState+528], esi             // +0x528: sum of forced ticks applied
+  // Force tick count from tasState+0x520
+  mov esi, [tasState+520]
+  add [tasState+528], esi
   jmp tft_resume
 
 label(tft_resume)
