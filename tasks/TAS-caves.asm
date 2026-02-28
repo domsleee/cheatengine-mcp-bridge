@@ -133,7 +133,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26022803
+  dd 26022809
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -466,23 +466,12 @@ HMG_Cetsup_Win32.dll+3980:
   nop
 
 tasDirectDownCave:
-  // During playback (mode=2) or recording with source>=1 (mode=1),
-  // block EXTERNAL direct handlers to achieve REC/PLAY symmetry.
+  // During playback (mode=2), block EXTERNAL direct handlers.
+  // During recording (mode=1), let all input through — player steers normally.
   // Allow through when Cave 2 is injecting (cave2_injecting flag at +0x80).
-  // v0x26022730: Also block for mode=1 inject_mode=6 source=0.
-  // WM dispatch fires +3940 during REC but not PLAY, creating asymmetric state.
-  // Blocking during REC makes both paths symmetric (buffer-only from Cave 2).
   cmp dword ptr [tasState], 2
   je tddBlock
-  cmp dword ptr [tasState], 1
-  jne tddPass
-  // mode=1 (recording): block for source>=1
-  cmp dword ptr [tasState+5C], 1
-  jae tddBlock
-  // source=0: block if inject_mode=6 (Cave 2 GAKS handles input, no handlers needed)
-  cmp dword ptr [tasState+30], 6
-  je tddBlock
-  jmp tddLog
+  jmp tddPass
 tddBlock:
   cmp dword ptr [tasState+30], 7
   je tddPass                      // Mode 7: let real HID keyboard through
@@ -506,20 +495,11 @@ tddPass:
   jmp HMG_Cetsup_Win32.dll+3946
 
 tasDirectUpCave:
-  // During playback (mode=2) or recording with source>=1 (mode=1),
-  // block EXTERNAL direct handlers to achieve REC/PLAY symmetry.
-  // v0x26022730: Also block for mode=1 inject_mode=6 source=0 (same as Down cave).
+  // During playback (mode=2), block EXTERNAL direct handlers.
+  // During recording (mode=1), let all input through — player steers normally.
   cmp dword ptr [tasState], 2
   je tduBlock
-  cmp dword ptr [tasState], 1
-  jne tduPass
-  // mode=1 (recording): block for source>=1
-  cmp dword ptr [tasState+5C], 1
-  jae tduBlock
-  // source=0: block if inject_mode=6
-  cmp dword ptr [tasState+30], 6
-  je tduBlock
-  jmp tduLog
+  jmp tduPass
 tduBlock:
   cmp dword ptr [tasState+30], 7
   je tduPass                      // Mode 7: let real HID keyboard through
@@ -557,6 +537,7 @@ registersymbol(tasRecordCave)
 label(tr_rec_mode)
 label(tr_play_mode)
 label(tr_play_apply_fullwm)
+// (removed: tr_play_m6_skip, tr_play_m6_bufwrite — no longer needed, mode 6 in Cave 3)
 label(tr_play_apply_bufwrite)
 label(tr_play_apply_postmsg)
 label(tr_play_apply_action)
@@ -614,6 +595,7 @@ label(tr_pbw_a_down0)
 label(tr_pbw_a_down_done)
 // label(tr_pbw_action_done) — removed in v0x26022732
 label(tr_play_apply_direct)
+label(tr_play_direct_done)
 label(tr_play_done_release)
 label(tr_pbr_fallback)
 label(tr_pas_release)
@@ -712,6 +694,7 @@ label(tr_play_check_move)
 label(tr_play_latch_done)
 label(tr_play_frame0)
 label(tr_play_frame_cur)
+label(tr_play_m6_clamp)
 label(tr_play_have_mask)
 label(tr_play_event_mode)
 label(tr_play_event_loop)
@@ -835,8 +818,22 @@ tr_play_latch_done:
   // so input[N] is the mask that drove physics at tick N → use input[index].
   // WM-sourced recordings (rec_input_source>=1) also use input[index].
   mov [tasState+0C], eax            // expose playback index for UI
+  // inject_mode=6: read input[index+1] to compensate for fullwm one-tick delay.
+  // Injection at Cave 2 is after Poll_Controllers, so the effect appears one tick late.
+  // Lookahead compensates: inject input[N+1] during tick N so it takes effect at tick N+1.
+  // Coord capture uses index-1 offset to stay aligned with recording.
   cmp dword ptr [tasState+30], 6
-  je tr_play_frame_cur              // inject_mode=6: always use input[index]
+  jne @f
+  inc eax
+  cmp eax, [tasState+08]
+  jae tr_play_m6_clamp
+  movzx esi, byte ptr [tasState+100+eax]
+  dec eax
+  jmp tr_play_have_mask
+tr_play_m6_clamp:
+  dec eax
+  jmp tr_play_frame_cur
+@@:
   cmp dword ptr [tasState+30], 8
   je tr_play_frame_cur              // inject_mode=8: always use input[index]
   cmp dword ptr [tasState+5C], 1
@@ -920,10 +917,28 @@ tr_play_skip_coords:
   inc dword ptr [tasState+544]        // diag: frames where EDI!=0 (transitions, +0x544)
 @@:
 
-  // inject_mode=6: pure buffer write (no handler calls)
-  // Must happen EVERY frame because State() reads buffer each frame.
+  // inject_mode=6: fullwm on transitions (via +1830).
+  // Cave 3 pre-pump is dead (hook point not called during gameplay).
+  // fullwm from Cave 2 steers but with ~8 drift due to mid-tick timing.
   cmp dword ptr [tasState+30], 6
-  je tr_play_apply_bufwrite_only
+  jne @f
+  test edi, edi
+  jz tr_done
+  mov eax, [tasMsgCap]
+  test eax, eax
+  jz tr_done
+  mov dword ptr [tasState+80], 1
+  jmp tr_play_apply_fullwm
+@@:
+  // inject_mode=9: direct +3940/+3980 calls on transitions.
+  // v0x26022809: cave2_injecting now properly set so Cave 1D allows through.
+  // Previously direct calls were silently BLOCKED by Cave 1D.
+  cmp dword ptr [tasState+30], 9
+  jne @f
+  test edi, edi
+  jz tr_done
+  jmp tr_play_apply_direct
+@@:
   // inject_mode=3: DI buffer write + direct handlers (Option 3)
   // Bufwrite must happen EVERY frame (not just transitions) because the game
   // consumes/resets key effect each frame. Direct handlers only on transitions.
@@ -1055,8 +1070,14 @@ tr_play_event_miss:
   inc dword ptr [tasState+68]
   jmp tr_play_event_loop
 
+tr_play_m6_bufwrite:
+  // Mode 6 playback: buffer write every frame, fullwm (+1830) on transitions.
+  // First do the buffer write (shared code below), then route to fullwm.
+  // Falls through to tr_play_apply_bufwrite, which writes buffer + pops ecx.
+  // After buffer write, check transitions and go to fullwm if needed.
+
 tr_play_apply_bufwrite_only:
-  // Pure buffer write path (inject_mode=6): write key buffer, no handler calls.
+  // Pure buffer write path: write key buffer, no handler calls.
   // Falls through to shared buffer write code, then exits to tr_done.
 tr_play_apply_bufwrite:
   // Direct buffer write: resolve key buffer pointer, write each key byte.
@@ -1169,11 +1190,16 @@ tr_pbw_a_down0:
 tr_pbw_a_down_done:
 tr_pbw_m6_as_done:
   pop ecx
-  // Call +3940/+3980 handlers for transitions (needed for BB3B10 observer)
+  // Route transitions through fullwm (+1830 Translate).
+  // Buffer+action_state writes alone don't steer (confirmed v0x26022806).
+  // The fullwm path steers but with ~8 drift due to timing (Cave 2 is mid-tick).
   test edi, edi
   jz tr_done
+  mov eax, [tasMsgCap]
+  test eax, eax
+  jz tr_done                         // no tasMsgCap → can't do fullwm, skip
   mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough
-  jmp tr_play_apply_direct           // call handlers for changed keys
+  jmp tr_play_apply_fullwm           // call +1830 Translate for changed keys
 tr_pbw_mode6_skip:
   test edi, edi
   jz tr_done                          // no transitions → buffer written, skip direct handlers
@@ -1546,16 +1572,19 @@ tr_p_skip_shift:
 
 tr_play_apply_direct:
   inc dword ptr [tasState+F8]             // diag: tr_play_apply_direct entries
+  // v0x26022809: set cave2_injecting so Cave 1D allows +3940/+3980 through.
+  // Previously direct calls were BLOCKED because this flag was never set!
+  mov dword ptr [tasState+80], 1
   // Resolve keyboard object: [SG+0x1D5450]+0x530.
   mov ebx, [Supreme_Game.dll+1D5450]
   test ebx, ebx
-  je tr_done
+  je tr_play_direct_done
   mov ebx, [ebx+530]
   test ebx, ebx
-  je tr_done
+  je tr_play_direct_done
   // Safety: check [ebx+30] (buffer ptr) is valid. +3940 dereferences it internally.
   cmp dword ptr [ebx+30], 0
-  je tr_done
+  je tr_play_direct_done
 
   // LEFT (bit 0)
   test edi, 1
@@ -1666,6 +1695,8 @@ tr_pd_shift_up:
   push 10
   call HMG_Cetsup_Win32.dll+3980
 tr_pd_skip_shift:
+tr_play_direct_done:
+  mov dword ptr [tasState+80], 0          // clear cave2_injecting after direct playback
   jmp tr_done
 
 tr_play_apply_postmsg:
@@ -2911,11 +2942,14 @@ tasPumpCave:
   // Pre-pump injection path:
   //  - mode 4 (legacy test mode)
   //  - mode 2 + rec_input_source=5 (playback via PostMessage before pump)
+  //  - mode 2 + inject_mode=6 (fullwm at pre-pump for correct timing)
   cmp dword ptr [tasState], 4
   je @f
   cmp dword ptr [tasState], 2
   jne tp_pre_done
   cmp dword ptr [tasState+5C], 5
+  je @f
+  cmp dword ptr [tasState+30], 6
   jne tp_pre_done
 @@:
 
@@ -2968,6 +3002,8 @@ tp_pre_dedup_done:
   // Inject via full WinMsg path (primary), fallback to direct handlers
   cmp dword ptr [tasState+30], 2
   je tp_fullwm_path
+  cmp dword ptr [tasState+30], 6
+  je tp_fullwm_path
   cmp dword ptr [tasState+30], 1
   je tp_post_path
   jmp tp_direct_path
@@ -2979,6 +3015,8 @@ tp_pre_end_release:
   jz tp_pre_end_finalize
 
   cmp dword ptr [tasState+30], 2
+  je tp_release_fullwm
+  cmp dword ptr [tasState+30], 6
   je tp_release_fullwm
   cmp dword ptr [tasState+30], 1
   je tp_release_post

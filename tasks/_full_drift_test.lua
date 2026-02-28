@@ -5,7 +5,7 @@
 --
 -- Robustness:
 --   - isGameAlive(3000): detects crash/freeze (frame stuck for 3s)
---   - sendF5(): verifies frame actually drops below 500, retries 3x
+--   - sendF5(): verifies frame actually drops below 1500, retries 3x
 --   - All wait loops have crash detection
 --   - force_fixed_tick enabled before F5 for consistent frame rate
 
@@ -13,10 +13,22 @@
 local origPrint = print
 print = function() end
 
+-- File-based logging (safe, no focus stealing)
+local _logPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\test.log"
+local _logFile = io.open(_logPath, "w")
+local function log(msg)
+  if _logFile then
+    _logFile:write(string.format("[%.3f] %s\n", os.clock(), msg))
+    _logFile:flush()
+  end
+end
+
 local function cleanup(msg)
   if _picoHandle then pcall(function() _picoHandle.close() end) end
   writeInteger(getAddress("tasState") + 0x520, 0)  -- force_fixed_tick OFF
   writeInteger(getAddress("tasState") + 0x00, 0)   -- mode OFF
+  log("CLEANUP: " .. tostring(msg))
+  if _logFile then pcall(function() _logFile:close() end); _logFile = nil end
   print = origPrint
   return msg
 end
@@ -57,13 +69,18 @@ local function isGameAlive(timeout_ms)
   return false, f1
 end
 
--- Focus the game window via PowerShell Alt-key trick.
+-- Focus the game window.
+-- Uses PowerShell Alt-key trick + SetForegroundWindow, then verifies
+-- the game is actually ticking (frame counter advancing).
 local gameHwnd = findWindow('Supreme', nil)
 if not gameHwnd or gameHwnd == 0 then
   return cleanup("ERROR: Supreme window not found")
 end
 
+local _gamePID = getOpenedProcessID()
+
 local function focusGame()
+  log(string.format("focusGame() fg=%d game=%d", getForegroundWindow() or 0, gameHwnd))
   local psPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
   local f = io.open(psPath, "w")
   f:write(string.format([[
@@ -71,20 +88,31 @@ Add-Type @"
 using System;
 using System.Runtime.InteropServices;
 public class WF {
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 }
 "@
+[WF]::AllowSetForegroundWindow(%d)
 [WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
 [WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
 Start-Sleep -Milliseconds 50
 [WF]::SetForegroundWindow([IntPtr]%d)
-]], gameHwnd))
+Start-Sleep -Milliseconds 500
+[WF]::SetForegroundWindow([IntPtr]%d)
+]], _gamePID, gameHwnd, gameHwnd))
   f:close()
   shellExecute("powershell.exe",
     '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
     nil, 0)
-  sleep(2000)
+  -- Wait and verify game is actually ticking
+  for attempt = 1, 10 do
+    sleep(500)
+    local alive, frm = isGameAlive(1000)
+    log(string.format("  focusGame wait %d: alive=%s frame=%d fg=%d", attempt, tostring(alive), frm or -1, getForegroundWindow() or 0))
+    if alive then return true end
+  end
+  return false
 end
 
 -- Open Pico serial
@@ -93,32 +121,39 @@ local ok, err = pico.open(6)
 if not ok then return cleanup("ERROR: Pico open failed: " .. tostring(err)) end
 _picoHandle = pico  -- for cleanup
 
--- Send F5 via Pico and VERIFY the game restarted (frame < 500).
+-- Send F5 via Pico and VERIFY the game restarted (frame < 1500).
+-- Calls focusGame() first since CE Lua steals focus.
 -- Returns: true, frame   on success
 --          false, reason  on failure (including crash detection)
 local function sendF5()
   local frameBefore = getFrame()
-
-  -- Pre-check: is the game alive?
-  local alive, f = isGameAlive(3000)
-  if not alive then
-    return false, string.format("game not ticking before F5 (frame stuck at %d)", f)
-  end
+  log(string.format("sendF5() frameBefore=%d", frameBefore))
 
   for attempt = 1, 3 do
+    -- Focus first (game may be paused due to CE stealing focus)
     focusGame()
-    pico.sendF5()
-    sleep(2000)
 
-    local frameAfter = getFrame()
-    if frameAfter >= 0 and frameAfter < 500 then
-      return true, frameAfter
-    end
+    -- Check if game is alive after focus
+    local alive, f = isGameAlive(3000)
+    if not alive then
+      log(string.format("  sendF5 attempt %d: game not ticking (frame=%d)", attempt, f))
+    else
+      -- Game is alive — send F5
+      log(string.format("  sendF5 attempt %d: alive, sending F5 (frame=%d)", attempt, f))
+      pico.sendF5()
+      sleep(2000)
 
-    -- Is game still alive after F5?
-    local stillAlive, f2 = isGameAlive(3000)
-    if not stillAlive then
-      return false, string.format("game crashed after F5 attempt %d (frame stuck at %d)", attempt, f2)
+      local frameAfter = getFrame()
+      log(string.format("  sendF5 attempt %d: frameAfter=%d", attempt, frameAfter))
+      if frameAfter >= 0 and frameAfter < 1500 then
+        return true, frameAfter
+      end
+
+      -- Is game still alive after F5?
+      local stillAlive, f2 = isGameAlive(3000)
+      if not stillAlive then
+        return false, string.format("game crashed after F5 attempt %d (frame stuck at %d)", attempt, f2)
+      end
     end
   end
 
@@ -169,35 +204,9 @@ local function waitForPlayPos(target, timeout_ms)
   return false
 end
 
--- ============================================================================
--- PHASE 0: VERIFY PICO REACHES GAME
--- ============================================================================
-local ctx = readInteger(getAddress("Supreme_Game.dll") + 0x1D5450)
-if not ctx or ctx == 0 then return cleanup("ERROR: ctx is null") end
-local kbObj = readInteger(ctx + 0x530)
-if not kbObj or kbObj == 0 then return cleanup("ERROR: kbObj is null") end
-local gameBuf = readInteger(kbObj + 0x30)
-if not gameBuf or gameBuf == 0 then return cleanup("ERROR: gameBuf is null") end
-
-local leftOk = false
-for attempt = 1, 3 do
-  focusGame()
-  pico.send(0x01)  -- LEFT
-  for i = 1, 100 do  -- 5 seconds
-    sleep(50)
-    if (readBytes(gameBuf + 0x3A, 1) or 0) ~= 0 then leftOk = true; break end
-  end
-  pico.send(0x00)
-  sleep(100)
-  if leftOk then break end
-end
-
-if not leftOk then
-  local fg = getForegroundWindow()
-  return cleanup(string.format("ERROR: Pico not reaching game. fg=%d game=%d focused=%s",
-    fg, gameHwnd, tostring(fg == gameHwnd)))
-end
-results[#results+1] = "PICO OK"
+-- Phase 0 removed: buffer check was unreliable during CE Lua execution.
+-- The cave reads GAKS (not the buffer), and the baseline comparison (Phase 2)
+-- detects if steering actually worked.
 
 -- ============================================================================
 -- PHASE 1: STEERED RECORDING
@@ -223,6 +232,8 @@ end
 
 -- Activate recording (cave waits until game frame >= START_FRAME)
 writeInteger(tasAddr, 1)
+local recStart = os.clock()
+log(string.format("REC started, mode=%d frame=%d fg=%d", readInteger(tasAddr) or -1, getFrame(), getForegroundWindow() or 0))
 
 -- Steer with Pico during recording
 local edges = {
@@ -231,20 +242,46 @@ local edges = {
   {170, 0x01}, {200, 0x00},
   {240, 0x02}, {270, 0x00},
 }
+-- Read game input state for diagnostics
+local ctx = readInteger(getAddress("Supreme_Game.dll") + 0x1D5450)
+local kbObj = ctx and readInteger(ctx + 0x530) or 0
+local gameBuf = (kbObj ~= 0) and readInteger(kbObj + 0x30) or 0
+
+local function readInputState()
+  if gameBuf == 0 or ctx == 0 then return "no_ctx" end
+  local bufL = readBytes(gameBuf + 0x3A, 1) or 0   -- buffer LEFT
+  local bufR = readBytes(gameBuf + 0x3B, 1) or 0   -- buffer RIGHT
+  local actL = readInteger(ctx + 0xC4) or 0         -- action LEFT dword
+  local actR = readInteger(ctx + 0xCC) or 0         -- action RIGHT dword
+  return string.format("buf[L=%d R=%d] act[L=%d R=%d]", bufL, bufR, actL, actR)
+end
+
 local ei = 1
 local recOk = false
 local t = 0
+local lastLogCount = -1
 while t < 120000 do
   local count = readInteger(tasAddr + 0x08) or 0
   if count >= MAX then recOk = true; break end
   while ei <= #edges and count >= edges[ei][1] do
+    log(string.format("  edge: count=%d send(0x%02X) fg=%d %s", count, edges[ei][2], getForegroundWindow() or 0, readInputState()))
     pico.send(edges[ei][2])
+    -- Check state 50ms after send
+    sleep(50); t = t + 50
+    log(string.format("  post-edge: %s", readInputState()))
     ei = ei + 1
+  end
+  -- Log progress every 50 frames
+  if count >= lastLogCount + 50 then
+    log(string.format("  rec count=%d frame=%d fg=%d %s", count, getFrame(), getForegroundWindow() or 0, readInputState()))
+    lastLogCount = count
   end
   sleep(5); t = t + 5
 end
 pico.send(0x00)
+log(string.format("REC done: ok=%s count=%d elapsed=%.1fs", tostring(recOk), readInteger(tasAddr + 0x08) or 0, os.clock() - recStart))
 writeInteger(tasAddr, 0)
+local recElapsed = os.clock() - recStart
 sleep(100)
 
 if not recOk then
@@ -261,7 +298,8 @@ end
 local z0 = readFloat(coordsAddr + 8)
 local zLast = readFloat(coordsAddr + (MAX-1) * 12 + 8)
 local travel = zLast - z0
-results[#results+1] = string.format("REC: nz=%d trans=%d travel=%.3f f5frame=%d", nz, trans, travel, recF5frame)
+local recFps = recElapsed > 0 and MAX / recElapsed or 0
+results[#results+1] = string.format("REC: nz=%d trans=%d travel=%.3f f5frame=%d %.0ffps(%.1fs)", nz, trans, travel, recF5frame, recFps, recElapsed)
 
 if nz == 0 then return cleanup(table.concat(results, "\n") .. "\nERROR: No input recorded!") end
 if math.abs(travel) < 5 then return cleanup(table.concat(results, "\n") .. "\nERROR: Player barely moved") end
@@ -291,17 +329,20 @@ if not baseF5ok then
 end
 
 writeInteger(tasAddr, 1)  -- record with no input
+local baseStart = os.clock()
 if not waitForRecCount(MAX, 120000) then
   writeInteger(tasAddr, 0)
   return cleanup(table.concat(results, "\n") .. "\nERROR: Baseline recording did not complete")
 end
 writeInteger(tasAddr, 0)
+local baseElapsed = os.clock() - baseStart
 sleep(100)
 
 local baseZ = {}
 for i = 0, MAX - 1 do baseZ[i] = readFloat(coordsAddr + i * 12 + 8) end
 local baseTravel = baseZ[MAX-1] - baseZ[0]
-results[#results+1] = string.format("BASELINE: travel=%.3f", baseTravel)
+local baseFps = baseElapsed > 0 and MAX / baseElapsed or 0
+results[#results+1] = string.format("BASELINE: travel=%.3f %.0ffps(%.1fs)", baseTravel, baseFps, baseElapsed)
 
 -- Compare steered vs baseline
 local maxZdiff = 0; local firstDiffFrame = -1
@@ -345,6 +386,7 @@ local function runPlayback(label, recZ_ref)
   if not f5ok then return label .. ": ERROR F5 failed: " .. tostring(f5frame) end
 
   writeInteger(tasAddr, 2)  -- start playback
+  local playStart = os.clock()
 
   if not waitForPlayPos(MAX - 2, 120000) then
     writeInteger(tasAddr, 0)
@@ -353,6 +395,7 @@ local function runPlayback(label, recZ_ref)
 
   local finalIdx = readInteger(tasAddr + 0x0C)
   writeInteger(tasAddr, 0)
+  local playElapsed = os.clock() - playStart
   sleep(100)
 
   -- Calculate drift
@@ -370,12 +413,73 @@ local function runPlayback(label, recZ_ref)
     end
   end
 
-  return string.format("%s: drift=%.9f rel=%.6f off=%.3f idx=%d driftAt=%d",
-    label, maxAbs, maxRel, initOff, finalIdx, firstDrift)
+  local playFps = playElapsed > 0 and MAX / playElapsed or 0
+  return string.format("%s: drift=%.9f rel=%.6f off=%.3f idx=%d driftAt=%d %.0ffps(%.1fs)",
+    label, maxAbs, maxRel, initOff, finalIdx, firstDrift, playFps, playElapsed)
 end
 
 results[#results+1] = runPlayback("PLAY1", recZ)
 results[#results+1] = runPlayback("PLAY2", recZ)
 results[#results+1] = runPlayback("PLAY3", recZ)
+
+-- PHASE 4: DIRECT +3940 TRIAL (inject_mode=9, v0x26022809)
+-- Compare direct handler calls vs fullwm to see if Cave 1D fix works
+local function runPlaybackMode(label, mode, recZ_ref)
+  writeInteger(tasAddr + 0x00, 0)
+  writeInteger(tasAddr + 0x38, START_FRAME)
+  writeInteger(tasAddr + 0x0C, 0)
+  writeInteger(tasAddr + 0x18, 0)
+  writeInteger(tasAddr + 0x44, -1)
+  writeInteger(tasAddr + 0x48, 0)
+  writeInteger(tasAddr + 0x508, 0)
+  writeInteger(tasAddr + 0x50C, 0)
+  writeInteger(tasAddr + 0x30, mode)
+  -- Reset diag counters
+  writeInteger(tasAddr + 0xAC, 0)  -- fullwm_entries
+  writeInteger(tasAddr + 0xF8, 0)  -- direct_entries
+  writeInteger(tasAddr + 0xFC, 0)  -- direct_calls
+  writeInteger(tasAddr + 0xC0, 0)  -- blocked
+  for i = 0, MAX * 12 - 1, 4 do writeInteger(playCoords + i, 0) end
+
+  local f5ok, f5frame = sendF5()
+  if not f5ok then return label .. ": ERROR F5 failed: " .. tostring(f5frame) end
+
+  writeInteger(tasAddr, 2)
+  local playStart = os.clock()
+
+  if not waitForPlayPos(MAX - 2, 120000) then
+    writeInteger(tasAddr, 0)
+    return label .. ": ERROR playback did not complete"
+  end
+
+  local finalIdx = readInteger(tasAddr + 0x0C)
+  writeInteger(tasAddr, 0)
+  local playElapsed = os.clock() - playStart
+  sleep(100)
+
+  local maxAbs = 0; local maxRel = 0; local firstDrift = -1
+  local pz0 = readFloat(playCoords + 8)
+  local initOff = pz0 - recZ_ref[0]
+  for i = 0, MAX - 1 do
+    local pz = readFloat(playCoords + i * 12 + 8)
+    if recZ_ref[i] ~= 0 and pz ~= 0 then
+      local d = math.abs(pz - recZ_ref[i])
+      if d > maxAbs then maxAbs = d end
+      local rel = math.abs((pz - recZ_ref[i]) - initOff)
+      if rel > maxRel then maxRel = rel end
+      if firstDrift == -1 and rel > 0.001 then firstDrift = i end
+    end
+  end
+
+  local fullwm = readInteger(tasAddr + 0xAC) or 0
+  local direct = readInteger(tasAddr + 0xF8) or 0
+  local directCalls = readInteger(tasAddr + 0xFC) or 0
+  local blocked = readInteger(tasAddr + 0xC0) or 0
+  local playFps = playElapsed > 0 and MAX / playElapsed or 0
+  return string.format("%s: drift=%.9f rel=%.6f idx=%d driftAt=%d fullwm=%d direct=%d calls=%d blocked=%d %.0ffps(%.1fs)",
+    label, maxAbs, maxRel, finalIdx, firstDrift, fullwm, direct, directCalls, blocked, playFps, playElapsed)
+end
+
+results[#results+1] = runPlaybackMode("DIRECT_M9", 9, recZ)
 
 return cleanup(table.concat(results, "\n"))
