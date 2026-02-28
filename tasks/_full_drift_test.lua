@@ -102,24 +102,18 @@ if not ctx or ctx == 0 then
 end
 local gameBuf = readInteger(readInteger(ctx + 0x530) + 0x30)
 
-pico.send(0x01)
+-- Verify Pico reaches game. Game may tick slowly when unfocused, so allow 5s per attempt.
 local leftOk = false
-for i = 1, 60 do
-  sleep(50)
-  if (readBytes(gameBuf + 0x3A, 1) or 0) ~= 0 then leftOk = true; break end
-end
-pico.send(0x00)
-sleep(100)
-
-if not leftOk then
+for attempt = 1, 3 do
   focusGame()
   pico.send(0x01)
-  for i = 1, 60 do
+  for i = 1, 100 do  -- 100 × 50ms = 5 seconds
     sleep(50)
     if (readBytes(gameBuf + 0x3A, 1) or 0) ~= 0 then leftOk = true; break end
   end
   pico.send(0x00)
   sleep(100)
+  if leftOk then break end
 end
 
 if not leftOk then
@@ -278,11 +272,83 @@ if zLast - z0 < 5 then
   return table.concat(results, "\n") .. "\nERROR: Player barely moved (not racing?)"
 end
 
--- Save recorded Z values
+-- Save steered recorded Z values
 local recZ = {}
 for i = 0, MAX - 1 do recZ[i] = readFloat(coordsAddr + i * 12 + 8) end
 
--- ======== PHASE 2-4: PLAYBACK TRIALS ========
+-- ======== PHASE 2: NO-INPUT BASELINE ========
+-- Record WITHOUT steering to verify input actually affects the trajectory.
+for i = 0, 0xFF do writeBytes(tasAddr + i, 0) end
+for i = 0, MAX * 12 - 1, 4 do writeInteger(coordsAddr + i, 0) end
+writeInteger(tasAddr + 0x30, 6)
+writeInteger(tasAddr + 0x04, START_FRAME)
+writeInteger(tasAddr + 0x40, -1)
+writeInteger(tasAddr + 0x44, -1)
+writeInteger(tasAddr + 0x508, 0)
+
+local baseF5ok, baseF5att, baseF5post = sendF5()
+if not baseF5ok then
+  writeInteger(tasAddr + 0x520, 0)
+  pico.close(); print = origPrint
+  return table.concat(results, "\n") .. "\nERROR: F5 failed for baseline"
+end
+writeInteger(tasAddr, 1)  -- start recording (no steering)
+
+while true do
+  local f = readInteger(tasAddr + 0x08)
+  if f >= MAX then break end
+  sleep(5)
+end
+writeInteger(tasAddr, 0)
+sleep(100)
+
+local baseZ = {}
+for i = 0, MAX - 1 do baseZ[i] = readFloat(coordsAddr + i * 12 + 8) end
+local baseTravel = baseZ[MAX-1] - baseZ[0]
+results[#results+1] = string.format("BASELINE: z0=%.3f zLast=%.3f travel=%.3f",
+  baseZ[0], baseZ[MAX-1], baseTravel)
+
+-- Compare steered vs baseline
+local maxZdiff = 0
+local firstDiffFrame = -1
+for i = 0, MAX - 1 do
+  local d = math.abs(recZ[i] - baseZ[i])
+  if d > maxZdiff then maxZdiff = d end
+  if firstDiffFrame == -1 and d > 0.01 then firstDiffFrame = i end
+end
+local steeringWorks = maxZdiff > 0.1
+results[#results+1] = string.format("STEER_VS_BASE: maxZdiff=%.6f firstDiff@%d STEERING %s",
+  maxZdiff, firstDiffFrame, steeringWorks and "WORKS" or "NOT WORKING")
+
+if not steeringWorks then
+  writeInteger(tasAddr + 0x520, 0)
+  pico.close(); print = origPrint
+  return table.concat(results, "\n") .. "\nFAIL: Steering had no effect on trajectory!"
+end
+
+-- ======== PHASE 3: RESTORE STEERED RECORDING FOR PLAYBACK ========
+-- Reinstall the steered input log and coords
+for i = 0, MAX - 1 do
+  writeBytes(tasAddr + 0x100 + i, 0)  -- will be overwritten below
+  writeFloat(coordsAddr + i * 12 + 8, recZ[i])
+end
+-- Re-inject steered input log
+local recInput = {}
+-- We need to re-do the edge schedule to rebuild the input log
+local edges2 = {
+  {30, 0x01}, {60, 0x00},
+  {100, 0x02}, {130, 0x00},
+  {170, 0x01}, {200, 0x00},
+  {240, 0x02}, {270, 0x00},
+}
+local mask2 = 0; local ei2 = 1
+for i = 0, MAX - 1 do
+  while ei2 <= #edges2 and i >= edges2[ei2][1] do mask2 = edges2[ei2][2]; ei2 = ei2 + 1 end
+  writeBytes(tasAddr + 0x100 + i, mask2)
+end
+writeInteger(tasAddr + 0x08, MAX)  -- recorded count
+
+-- ======== PHASE 4-6: PLAYBACK TRIALS ========
 results[#results+1] = runPlayback("NORMAL", false, recZ)
 results[#results+1] = runPlayback("NORMAL2", false, recZ)
 results[#results+1] = runPlayback("NORMAL3", false, recZ)

@@ -56,7 +56,7 @@ local TAS_PURE_BUFWRITE = true        -- Mode 6: pure buffer write (no handler c
 local TAS_POSTMSG_PLAYBACK = false    -- Mode 8: PostMessage from Cave 2 (game thread)
 local TAS_POSTMSG_LOOKAHEAD = 1       -- Mode 8: frames to look ahead (0=same frame, 1=next frame)
 local TAS_HW_HID_PLAYBACK = false    -- Mode 7: hardware HID keyboard via Pico
-local PICO_COM_PORT = nil             -- COM port number for Pico data serial
+local PICO_COM_PORT = 6               -- COM port number for Pico data serial (COM6)
 
 -- Zero tasState header
 for i = 0, 0x7F do
@@ -67,7 +67,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022732
+local TAS_CAVE_VERSION = 0x26022803
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -167,7 +167,7 @@ end
 
 local function installCavesFromFile()
   if cavesAlreadyInstalled() then
-    print("TAS caves already installed (version " .. tostring(TAS_CAVE_VERSION) .. ")")
+    -- print("TAS caves already installed (version " .. tostring(TAS_CAVE_VERSION) .. ")")
     return true
   end
 
@@ -209,7 +209,7 @@ local function installCavesFromFile()
 
   local verAddr = safeAddr("tasCaveVersion") or 0
   local ver = (verAddr ~= 0) and (readInteger(verAddr) or 0) or 0
-  print("Installed TAS caves from: " .. asmPath .. " (version " .. tostring(ver) .. ")")
+  -- print("Installed TAS caves from: " .. asmPath .. " (version " .. tostring(ver) .. ")")
   return true
 end
 
@@ -218,9 +218,9 @@ local existingVer = safeAddr("tasCaveVersion")
 if existingVer and existingVer ~= 0 then
   local ver = readInteger(existingVer) or 0
   if ver == TAS_CAVE_VERSION then
-    print(string.format("TAS caves already installed (version 0x%08X), skipping install", ver))
+    -- print(string.format("TAS caves already installed (version 0x%08X), skipping install", ver))
   else
-    print(string.format("TAS cave version mismatch (have 0x%08X need 0x%08X), reinstalling", ver, TAS_CAVE_VERSION))
+    -- print(string.format("TAS cave version mismatch (have 0x%08X need 0x%08X), reinstalling", ver, TAS_CAVE_VERSION))
     if not installCavesFromFile() then
       error("TAS cave install failed")
     end
@@ -249,7 +249,7 @@ writeInteger(tasState + 0x510, 0)  -- no focus request pending
 -- Store GetAsyncKeyState address for Cave 2 REC mode 6 source 0
 local gaksAddr = getAddress("user32.GetAsyncKeyState")
 writeInteger(tasState + 0x534, gaksAddr)
-writeInteger(tasState + 0x520, 1)  -- force fixed ticks immediately (slow game to prevent race finish)
+writeInteger(tasState + 0x520, 0)  -- force fixed ticks OFF at load (enabled when REC/PLAY starts)
 writeInteger(tasState + 0x30, TAS_POSTMSG_PLAYBACK and 8 or (TAS_PURE_BUFWRITE and 6 or 2))   -- inject_mode: 8=PostMsg, 6=pure bufwrite, 2=full WinMsg
 writeInteger(tasState + 0x500, TAS_POSTMSG_LOOKAHEAD)  -- mode-8 lookAhead
 writeInteger(tasState + 0x34, -1)  -- last replay frame gate
@@ -306,11 +306,34 @@ local function getReplayPtr()
 end
 
 local function getPlayerAndFrame()
+  -- Try cave's stored replay ptr first, fall back to replayCapture
   local rp = readInteger(tasState + 0x2C)  -- replay ptr from cave
+  if not rp or rp == 0 then
+    rp = getReplayPtr()  -- fall back to replayCapture alloc
+  end
   local pp = readInteger(tasState + 0x1C)  -- player ptr from cave
   local frame = 0
   if rp and rp ~= 0 then frame = readInteger(rp + 0x14) or 0 end
   return pp, rp, frame
+end
+
+-- Health check: is the game alive and ticking?
+-- Returns true + frame if frame counter advances within timeout_ms (default 3s).
+-- Returns false + last_frame if stuck (game crashed or race ended).
+-- NOTE: Game ticks slowly (~8fps) when unfocused — use at least 3000ms.
+local function isGameAlive(timeout_ms)
+  timeout_ms = timeout_ms or 3000  -- 3 seconds minimum for slow frame rates
+  local _, _, f1 = getPlayerAndFrame()
+  f1 = f1 or 0
+  local elapsed = 0
+  while elapsed < timeout_ms do
+    sleep(100)
+    elapsed = elapsed + 100
+    local _, _, f2 = getPlayerAndFrame()
+    f2 = f2 or 0
+    if f2 > f1 then return true, f2 end
+  end
+  return false, f1
 end
 
 local function fastZero(addr, size)
@@ -334,22 +357,87 @@ end
 local setForegroundAddr = getAddress("user32.SetForegroundWindow") or 0
 local keybdEventAddr = getAddress("user32.keybd_event") or 0
 
+local function focusGame()
+  -- Focus the game window via PowerShell with Alt-key trick.
+  -- Required before Pico HID keys can reach the game's DirectInput.
+  if not hwnd or hwnd == 0 then return false end
+  local psPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
+  local f = io.open(psPath, "w")
+  if not f then return false end
+  f:write(string.format([[
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WF {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+}
+"@
+[WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+[WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+Start-Sleep -Milliseconds 50
+[WF]::SetForegroundWindow([IntPtr]%d)
+]], hwnd))
+  f:close()
+  shellExecute("powershell.exe",
+    '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
+    nil, 0)
+  return true
+end
+
+local _picoF5 = nil  -- lazily opened Pico serial for F5
+
 local function sendF5()
-  if not hwnd or hwnd == 0 then return end
-  -- Use keybd_event + SetForegroundWindow because PostMessage doesn't reach
-  -- the game's F5 handler (it uses DirectInput for key polling).
-  if setForegroundAddr ~= 0 and keybdEventAddr ~= 0 then
-    executeCodeEx(0, nil, setForegroundAddr, hwnd)
-    sleep(50)
-    executeCodeEx(0, nil, keybdEventAddr, 0x74, 0x3F, 0, 0)      -- F5 keydown
-    sleep(50)
-    executeCodeEx(0, nil, keybdEventAddr, 0x74, 0x3F, 2, 0)      -- F5 keyup
-  else
-    -- Fallback to PostMessage
-    executeCodeEx(0, nil, postMsgAddr, hwnd, 0x100, 0x74, 0x003F0001)
-    sleep(50)
-    executeCodeEx(0, nil, postMsgAddr, hwnd, 0x101, 0x74, 0xC03F0001)
+  -- Send F5 via Pico HID and VERIFY the game actually restarted.
+  -- Returns: true, frame  if restart confirmed (frame < 500)
+  --          false, reason if restart failed
+  if not PICO_COM_PORT then return false, "no PICO_COM_PORT" end
+
+  -- Get current frame before F5
+  local _, _, frameBefore = getPlayerAndFrame()
+  frameBefore = frameBefore or 0
+
+  -- Check game is alive before attempting F5 (3s for slow frame rates)
+  local alive, _ = isGameAlive(3000)
+  if not alive and frameBefore > 500 then
+    -- Frame stuck at high value — game crashed or race ended
+    return false, string.format("game not ticking (frame stuck at %d)", frameBefore)
   end
+
+  -- Open Pico lazily
+  if not _picoF5 then
+    local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
+    local ok, err = pico.open(PICO_COM_PORT)
+    if not ok then return false, "Pico open failed: " .. tostring(err) end
+    _picoF5 = pico
+  end
+
+  for attempt = 1, 3 do
+    -- Focus game (Pico HID only reaches foreground window)
+    focusGame()
+    sleep(1500)
+
+    -- Send F5
+    _picoF5.sendF5()
+    sleep(2000)
+
+    -- Verify: frame counter should have dropped below 500 (fresh race)
+    local _, _, frameAfter = getPlayerAndFrame()
+    frameAfter = frameAfter or 0
+
+    if frameAfter < 500 then
+      return true, frameAfter
+    end
+
+    -- Check if game is still alive (3s for slow frame rates)
+    local stillAlive, f = isGameAlive(3000)
+    if not stillAlive then
+      return false, string.format("game crashed (frame stuck at %d after F5 attempt %d)", f, attempt)
+    end
+  end
+
+  local _, _, frameFinal = getPlayerAndFrame()
+  return false, string.format("frame still %d after 3 attempts (was %d)", frameFinal or 0, frameBefore)
 end
 
 local function releaseAllKeys()
@@ -448,67 +536,49 @@ local function resetMaxDrift()
 end
 
 local function waitForRestart(callback)
-  -- Save current state, send F5, then detect restart via pointer OR frame reset.
-  local oldReplayPtr = getReplayPtr() or 0
-  local _, _, oldFrame = getPlayerAndFrame()
-  oldFrame = oldFrame or 0
+  -- Send F5 via Pico, verify restart, then call callback(frame).
+  -- sendF5() handles focus + Pico + verification internally.
   lblStatus.Caption = "Status: RESTARTING..."
 
-  sendF5()
+  -- sendF5 is blocking (uses sleep internally) so we run it in a timer
+  -- to not block the CE UI thread.
+  if restartWatchTimer then restartWatchTimer.Enabled = false; restartWatchTimer.destroy() end
+  restartWatchTimer = createTimer(nil)
+  restartWatchTimer.Interval = 100  -- fire once after 100ms to let UI update
+  local phase = 0
+  local f5ok = false
+  local f5frame = 0
+  local f5reason = ""
 
-  local function finish(frame, statusCaption)
-    if restartWatchTimer then
+  restartWatchTimer.OnTimer = function()
+    if phase == 0 then
+      -- Phase 0: call sendF5 (blocking, ~5-8 seconds with retries)
+      phase = 1
+      restartWatchTimer.Enabled = false
+      f5ok, f5frame = sendF5()
+      if not f5ok then
+        f5reason = tostring(f5frame)  -- second return is reason string on failure
+        f5frame = 0
+      end
+      -- Re-enable timer for phase 1
+      restartWatchTimer.Interval = 50
+      restartWatchTimer.Enabled = true
+    elseif phase == 1 then
+      -- Phase 1: check result
       restartWatchTimer.Enabled = false
       restartWatchTimer.destroy()
       restartWatchTimer = nil
-    end
-    if statusCaption and statusCaption ~= "" then
-      lblStatus.Caption = statusCaption
-    end
-    callback(math.max(0, frame or 0))
-  end
 
-  if restartWatchTimer then restartWatchTimer.Enabled = false; restartWatchTimer.destroy() end
-  restartWatchTimer = createTimer(nil)
-  restartWatchTimer.Interval = 10
-  local elapsed = 0
-  local sawCandidate = false
-  local candidateFrame = -1
-  local candidateElapsed = 0
-  restartWatchTimer.OnTimer = function()
-    elapsed = elapsed + restartWatchTimer.Interval
-    if elapsed > 5000 then
-      -- Do not deadlock REC/PLAY on detection races.
-      local _, _, frameTimeout = getPlayerAndFrame()
-      finish(frameTimeout or 0, "Status: RESTART ASSUMED")
-      return
-    end
-    local newPtr = getReplayPtr() or 0
-    local _, _, frame = getPlayerAndFrame()
-    frame = frame or 0
-
-    local ptrRestart = (newPtr ~= 0 and (oldReplayPtr == 0 or newPtr ~= oldReplayPtr))
-    local frameReset = (oldFrame > 0 and frame >= 0 and frame + 40 < oldFrame)
-    local earlyFrame = (frame >= 0 and frame < 120)
-    local ptrSeen = (newPtr ~= 0)
-    local settledEarly = (elapsed >= 900 and earlyFrame and ptrSeen)
-    local forcedFallback = (elapsed >= 2200 and (earlyFrame or ptrSeen))
-
-    local restartDetected = (ptrRestart and earlyFrame) or frameReset or settledEarly or forcedFallback
-    if restartDetected and not sawCandidate then
-      -- Confirm on the next frame advance to avoid off-by-one races (8 vs 9).
-      sawCandidate = true
-      candidateFrame = frame
-      candidateElapsed = elapsed
-      return
-    end
-
-    if sawCandidate then
-      local frameAdvanced = (frame > candidateFrame)
-      local waitedLongEnough = ((elapsed - candidateElapsed) >= 150)
-      if frameAdvanced or waitedLongEnough then
-        finish(frame)
+      if not f5ok then
+        writeInteger(tasState + 0x520, 0)  -- force fixed ticks OFF
+        lblStatus.Caption = "Status: RESTART FAILED (" .. f5reason .. ")"
+        return
       end
+
+      -- Wait for frame to advance past initial transient
+      local _, _, frame = getPlayerAndFrame()
+      frame = frame or f5frame
+      callback(math.max(0, frame))
     end
   end
 end
@@ -581,6 +651,7 @@ btnRec.OnClick = function()
   if rc and rc ~= 0 then writeInteger(rc, 0) end
 
   releaseAllKeys()
+  writeInteger(tasState + 0x520, 1)  -- force fixed ticks ON for deterministic recording
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x00, 1)      -- mode = RECORDING
     lblStatus.Caption = "Status: RECORDING"
@@ -601,6 +672,7 @@ btnStop.OnClick = function()
   end
   releaseAllKeys()
   writeInteger(tasState + 0x00, 0)  -- mode = OFF
+  writeInteger(tasState + 0x520, 0)  -- force fixed ticks OFF
   -- Clear replayCapture so Cave 1 picks up a fresh pointer (avoids stale deref)
   local rc = safeAddr("replayCapture")
   if rc and rc ~= 0 then writeInteger(rc, 0) end
@@ -743,6 +815,7 @@ btnPlay.OnClick = function()
   end
 
   releaseAllKeys()
+  writeInteger(tasState + 0x520, 1)  -- force fixed ticks ON for deterministic playback
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
@@ -987,20 +1060,23 @@ tasTimer.OnTimer = function()
   local ok2, err2 = pcall(function()
   local player, replay, raceFrame = getPlayerAndFrame()
 
-  -- Crash detection: if frame counter stalls while in REC or PLAY mode,
-  -- the game is likely dead (crashed or stuck).
+  -- Frame stall detection: if frame counter stops while in REC or PLAY mode,
+  -- the race ended (or the game crashed). Stop recording/playback gracefully.
   local mode = readInteger(tasState + 0x00) or 0
   if mode == 1 or mode == 2 then
     if raceFrame == crashDetect_lastFrame and raceFrame ~= 0 then
       crashDetect_stallCount = crashDetect_stallCount + 1
       if crashDetect_stallCount >= CRASH_STALL_THRESHOLD then
         writeInteger(tasState + 0x00, 0) -- force mode OFF
+        writeInteger(tasState + 0x520, 0) -- force fixed ticks OFF
         if _G._picoSerial then pcall(function() _G._picoSerial.releaseAll() end) end
-        lblStatus.Caption = "Status: CRASH DETECTED (frame stalled)"
-        lblStatus.Font.Color = 0x0000FF -- red
+        local recCount = readInteger(tasState + 0x08) or 0
+        if mode == 1 then
+          lblStatus.Caption = string.format("Status: RACE ENDED (rec %d frames)", recCount)
+        else
+          lblStatus.Caption = "Status: RACE ENDED (playback stopped)"
+        end
         crashDetect_stallCount = 0
-        print(string.format("[TAS] CRASH DETECTED: frame %d stalled for %d ticks. Mode forced to OFF.",
-          raceFrame, CRASH_STALL_THRESHOLD))
       end
     else
       crashDetect_stallCount = 0
@@ -1166,5 +1242,5 @@ pcall(function()
   f.bringToFront()
   f.setFocus()
 end)
-print(string.format("TAS UI ready. hwnd=0x%X tasState=0x%X tasCoords=0x%X",
-  hwnd, tasState, tasCoords))
+-- print(string.format("TAS UI ready. hwnd=0x%X tasState=0x%X tasCoords=0x%X",
+--   hwnd, tasState, tasCoords))

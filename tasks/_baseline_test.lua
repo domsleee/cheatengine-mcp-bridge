@@ -73,23 +73,18 @@ local ctx = readInteger(getAddress("Supreme_Game.dll") + 0x1D5450)
 if not ctx or ctx == 0 then pico.close(); print = origPrint; return "ERROR: ctx null" end
 local gameBuf = readInteger(readInteger(ctx + 0x530) + 0x30)
 
-pico.send(0x01)
+-- Verify Pico reaches game. Game may tick slowly when unfocused, so allow 5s per attempt.
 local leftOk = false
-for i = 1, 60 do
-  sleep(50)
-  if (readBytes(gameBuf + 0x3A, 1) or 0) ~= 0 then leftOk = true; break end
-end
-pico.send(0x00)
-sleep(100)
-if not leftOk then
+for attempt = 1, 3 do
   focusGame()
   pico.send(0x01)
-  for i = 1, 60 do
+  for i = 1, 100 do  -- 100 × 50ms = 5 seconds
     sleep(50)
     if (readBytes(gameBuf + 0x3A, 1) or 0) ~= 0 then leftOk = true; break end
   end
   pico.send(0x00)
   sleep(100)
+  if leftOk then break end
 end
 if not leftOk then pico.close(); print = origPrint; return "ERROR: Pico not reaching game" end
 results[#results+1] = "FOCUS OK"

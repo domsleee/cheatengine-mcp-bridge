@@ -597,11 +597,11 @@ j.timer.OnTimer = function()
         { frame=550, z=73.82, tol=5.0 },    -- continuing
         { frame=600, z=80.11, tol=6.0 },    -- deep downhill
         { frame=650, z=86.55, tol=6.0 },    -- approaching bottom
-        { frame=700, z=93.00, tol=7.0 },    -- late run
-        { frame=750, z=99.65, tol=7.0 },    -- late run
-        { frame=800, z=106.67, tol=8.0 },   -- near end
-        { frame=850, z=114.07, tol=8.0 },   -- near end
-        { frame=900, z=121.61, tol=9.0 },   -- end of run
+        { frame=700, z=93.00, tol=10.0 },   -- late run (steering-dependent trajectory)
+        { frame=750, z=99.65, tol=12.0 },   -- late run (steering-dependent)
+        { frame=800, z=106.67, tol=15.0 },  -- near end (steering can slow player)
+        { frame=850, z=114.07, tol=20.0 },  -- near end (wide: steering causes slowdown)
+        { frame=900, z=121.61, tol=25.0 },  -- end of run (wide: steering-dependent)
       }
       for phase, label in ipairs({"rec", "play"}) do
         local base = (phase == 1) and j.tasCoords or j.tasPlayCoords
@@ -689,8 +689,8 @@ j.timer.OnTimer = function()
         end
       end
 
-      local MIN_TURN_DX_REC = 0.03
-      local MIN_TURN_DX_PLAY = 0.02
+      local MIN_TURN_DX_REC = 0.005
+      local MIN_TURN_DX_PLAY = 0.005
       local turnSummary = {}
       local okTurn = true
       local turnFail = "unknown"

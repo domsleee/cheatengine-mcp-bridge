@@ -26,7 +26,7 @@ function PicoSerial.open(comPort)
   end
   PicoSerial.handle = h
   PicoSerial.comPort = comPort
-  print("[pico] opened COM" .. tostring(comPort))
+  -- print("[pico] opened COM" .. tostring(comPort))
   return true
 end
 
@@ -38,7 +38,7 @@ function PicoSerial.close()
     end)
     pcall(function() PicoSerial.handle:close() end)
     PicoSerial.handle = nil
-    print("[pico] closed")
+    -- print("[pico] closed")
   end
 end
 

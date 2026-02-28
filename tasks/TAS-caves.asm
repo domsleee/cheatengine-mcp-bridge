@@ -133,7 +133,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26022732
+  dd 26022803
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -1553,6 +1553,9 @@ tr_play_apply_direct:
   mov ebx, [ebx+530]
   test ebx, ebx
   je tr_done
+  // Safety: check [ebx+30] (buffer ptr) is valid. +3940 dereferences it internally.
+  cmp dword ptr [ebx+30], 0
+  je tr_done
 
   // LEFT (bit 0)
   test edi, 1
@@ -2633,6 +2636,9 @@ tr_rec_inject_direct:
   je tr_rec_inject_direct_restore
   mov ebx, [ebx+530]
   test ebx, ebx
+  je tr_rec_inject_direct_restore
+  // Safety: check [ebx+30] (buffer ptr) is valid. +3940 dereferences it internally.
+  cmp dword ptr [ebx+30], 0
   je tr_rec_inject_direct_restore
 
   // LEFT (bit 0)
