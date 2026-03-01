@@ -68,6 +68,23 @@ Each render frame, the game executes in this order:
 - The `__ftol` patch must be applied at `0x0046204C` after every game restart. Without it, the game crashes on large float-to-int conversions in the tick computation. The patch replaces `__ftol` with `fisttp`-based code: `DB DF 4C 24 FC 8B 44 24 FC C3`.
 - Pico HID must be plugged in and responsive.
 
+### Refreshing the environment
+
+If the game crashes, CE disconnects, or things get into a bad state, run:
+
+```
+nu skills/revive-supreme.nu
+```
+
+This launches the game, restarts CE with auto-attach, and reconnects the MCP bridge. After revive, you must reinstall caves and re-apply the `__ftol` patch (revive gives you a fresh process).
+
+### Limitations
+
+- **Pico HID cannot be reliably reset from software.** If the Pico stops responding (GAKS returns 0, or COM port errors), the only fix is to physically unplug and replug the USB cable. There is no serial command or software reset that reliably recovers it. This means a failed test run may require manual intervention.
+- **CE `evaluate_lua` is blocking.** Long-running Lua scripts (like this test) block the CE MCP bridge for the duration. The test takes ~30-60 seconds to complete all three phases.
+- **Game window must be foreground for Pico HID.** Pico sends real USB HID keypresses, which only reach the foreground window. If CE or another window steals focus during a test phase, Pico input is lost. The `focusGame()` helper uses a PowerShell Alt-key trick to force the game to foreground, but this is not 100% reliable.
+- **Cave reinstall wipes state.** Every `dofile(TAS-ui.lua)` zeros tasState including the input log. Never reinstall caves between REC and PLAY phases.
+
 ## What This Document Is
 
 This is the specification for `_full_drift_test.lua`. This test is the ground truth for the TAS system. `TAS-ui.lua` must be based on whatever approach passes this test. Do not deviate from this spec.
