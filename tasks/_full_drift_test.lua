@@ -1,12 +1,15 @@
--- _full_drift_test.lua: Complete automated REC/PLAY drift test v13
--- Tests zero drift at NATURAL (variable) tick rate — no force_fixed_tick during REC/PLAY.
--- Uses Pico HID for F5 restart (never CE keyDown, which causes drift).
--- Straight-run test (no steering input) to isolate tick-count variability.
+-- _full_drift_test.lua: Complete automated REC/PLAY drift test v14
+-- LEGITIMATE test: Real Pico HID steering during REC, pure replay during PLAY.
 --
--- Requires: caves installed, game running + focused, Pico plugged in on COM6
+-- Phase 1 (BASELINE): REC with NO input — straight run, captures reference path
+-- Phase 2 (RECORD):   REC with Pico steering — LEFT/RIGHT alternating via HID
+-- Phase 3 (PLAYBACK): PLAY from recorded input — Pico CLOSED before playback starts
 --
--- Expected result: if per-tick delta (0.01s) is deterministic regardless of
--- how ticks are grouped into render frames, drift should be zero.
+-- Checks:
+--   BASELINE vs RECORD X coords must DIFFER (steering changed path)
+--   RECORD vs PLAYBACK must match (zero drift)
+--
+-- Requires: caves installed, game running + focused, Pico plugged in
 
 -- Suppress ALL print output to prevent CE Lua Engine stealing game focus
 local origPrint = print
@@ -25,23 +28,24 @@ end
 -- Load Pico serial driver
 local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
 
+local tasAddr = getAddress("tasState")
+local inputLog = getAddress("tasInputLog")
+local coordsAddr = getAddress("tasCoords")
+local playCoords = getAddress("tasPlayCoords")
+local replCap = getAddress("replayCapture")
+local MAX = 500
+local results = {}
+
 local function cleanup(msg)
-  writeInteger(getAddress("tasState") + 0x520, 0)  -- force_fixed_tick OFF
-  writeInteger(getAddress("tasState") + 0x00, 0)   -- mode OFF
-  pico.close()
+  writeInteger(tasAddr + 0x520, 0)
+  writeInteger(tasAddr + 0x00, 0)
+  pcall(function() pico.send(0x00) end)
+  pcall(function() pico.close() end)
   log("CLEANUP: " .. tostring(msg))
   if _logFile then pcall(function() _logFile:close() end); _logFile = nil end
   print = origPrint
   return msg
 end
-
-local tasAddr = getAddress("tasState")
-local coordsAddr = getAddress("tasCoords")
-local playCoords = getAddress("tasPlayCoords")
-local replCap = getAddress("replayCapture")
-local MAX = 500
-local START_FRAME = 500
-local results = {}
 
 -- ============================================================================
 -- BASE FUNCTIONS
@@ -108,46 +112,36 @@ Start-Sleep -Milliseconds 500
   return false
 end
 
--- Send F5 via Pico HID and verify game restarted (frame < 1500).
--- No force_fixed_tick — game runs at natural speed throughout.
 local function sendF5()
   local frameBefore = getFrame()
   log(string.format("sendF5() frameBefore=%d", frameBefore))
 
-  -- Ensure Pico COM port is alive
   if not pico.ensureAlive() then
     return false, "Pico COM port dead"
   end
 
   for attempt = 1, 3 do
     focusGame()
-
-    local alive, f = isGameAlive(3000)
-    if not alive then
-      log(string.format("  sendF5 attempt %d: game not ticking (frame=%d)", attempt, f))
-    else
-      log(string.format("  sendF5 attempt %d: alive, sending Pico F5 (frame=%d)", attempt, f))
-      pico.sendF5()
-      sleep(2000)
-
-      local frameAfter = getFrame()
-      log(string.format("  sendF5 attempt %d: frameAfter=%d", attempt, frameAfter))
-      if frameAfter >= 0 and frameAfter < 1500 then
-        return true, frameAfter
-      end
-
-      local stillAlive, f2 = isGameAlive(3000)
-      if not stillAlive then
-        return false, string.format("game crashed after F5 attempt %d (frame stuck at %d)", attempt, f2)
-      end
+    -- Send F5 regardless of whether game is ticking (race may have ended)
+    log(string.format("  sendF5 attempt %d: sending Pico F5 (frame=%d)", attempt, getFrame()))
+    pico.sendF5()
+    sleep(2000)
+    local frameAfter = getFrame()
+    log(string.format("  sendF5 attempt %d: frameAfter=%d", attempt, frameAfter))
+    if frameAfter >= 0 and frameAfter < 1500 then
+      return true, frameAfter
+    end
+    -- Check if game process is still alive
+    local stillAlive, f2 = isGameAlive(3000)
+    if not stillAlive and frameAfter > 1500 then
+      log(string.format("  sendF5 attempt %d: game not responding (frame=%d)", attempt, f2))
     end
   end
-
   return false, string.format("F5 did not restart (frame=%d after 3 attempts, was %d)", getFrame(), frameBefore)
 end
 
 local function waitForRecCount(target, timeout_ms)
-  timeout_ms = timeout_ms or 60000
+  timeout_ms = timeout_ms or 120000
   local lastCount = -1
   local stallStart = 0
   local elapsed = 0
@@ -171,7 +165,7 @@ local function waitForRecCount(target, timeout_ms)
 end
 
 local function waitForPlayPos(target, timeout_ms)
-  timeout_ms = timeout_ms or 60000
+  timeout_ms = timeout_ms or 120000
   local lastPos = -1
   local stallStart = 0
   local elapsed = 0
@@ -194,167 +188,271 @@ local function waitForPlayPos(target, timeout_ms)
   return false
 end
 
+local function initRec()
+  writeInteger(tasAddr + 0x00, 0)
+  for i = 0, 0xFF do writeBytes(tasAddr + i, 0) end
+  for i = 0, MAX * 12 - 1, 4 do writeInteger(coordsAddr + i, 0) end
+  for i = 0, MAX - 1 do writeBytes(inputLog + i, 0) end
+  writeInteger(tasAddr + 0x04, -1)  -- record_start_frame (latched by cave)
+  writeInteger(tasAddr + 0x30, 6)   -- inject_mode 6
+  writeInteger(tasAddr + 0x40, -1)  -- dedup guard
+  writeInteger(tasAddr + 0x44, -1)  -- dedup guard
+  writeInteger(tasAddr + 0x5C, 0)   -- input source 0
+  writeInteger(tasAddr + 0x520, 0)  -- natural ticks
+  writeInteger(tasAddr + 0x534, getAddress("user32.GetAsyncKeyState"))
+end
+
 -- ============================================================================
--- SETUP: Open Pico + verify HID once upfront
+-- SETUP: Open Pico + verify HID
 -- ============================================================================
 local picoOk, picoErr = pico.open(7)
 if not picoOk then
-  if not pico.ensureAlive() then
-    return cleanup("ERROR: Pico open failed and recovery failed: " .. tostring(picoErr))
-  end
+  picoOk = pico.open(8)
+  if not picoOk then picoOk = pico.open(6) end
+end
+if not picoOk then
+  return cleanup("ERROR: Pico open failed: " .. tostring(picoErr))
 end
 if not pico.isHidAlive() then
   return cleanup("ERROR: Pico HID dead (GAKS=0) — replug USB")
 end
--- Wait for the isHidAlive LEFT press to fully clear from key state
 sleep(500)
 pico.send(0x00)
 sleep(200)
 
 -- ============================================================================
--- PHASE 1: SYNTHETIC INPUT LOG (no REC phase)
+-- PHASE 1: BASELINE — REC with NO input (straight run)
 -- ============================================================================
--- Write steering input directly into the input log, then do a straight-run
--- REC to capture baseline coords. This eliminates all REC-side input asymmetry.
-writeInteger(tasAddr + 0x520, 0)  -- NATURAL tick rate
+log("=== PHASE 1: BASELINE (no input) ===")
+initRec()
 
--- Zero tasState header (preserve 0x500+ function pointers)
-for i = 0, 0xFF do writeBytes(tasAddr + i, 0) end
-for i = 0, MAX * 12 - 1, 4 do writeInteger(coordsAddr + i, 0) end
+local f5ok, f5frame = sendF5()
+if not f5ok then return cleanup("ERROR BASELINE F5: " .. tostring(f5frame)) end
 
--- Write synthetic input log: alternating LEFT/RIGHT every STEER_INTERVAL ticks
-local STEER_INTERVAL = 50
-local steerMasks = { 0x01, 0x02, 0x01, 0x02, 0x01, 0x02, 0x01, 0x02, 0x01, 0x00 }
-local steerIdx = 1
-local nextSteerAt = STEER_INTERVAL
-local currentMask = 0
-local nz = 0; local trans = 0; local prevM = 0
-for i = 0, MAX - 1 do
-  if i >= nextSteerAt and steerIdx <= #steerMasks then
-    currentMask = steerMasks[steerIdx]
-    steerIdx = steerIdx + 1
-    nextSteerAt = nextSteerAt + STEER_INTERVAL
-  end
-  writeBytes(tasAddr + 0x100 + i, currentMask)
-  if currentMask ~= 0 then nz = nz + 1 end
-  if currentMask ~= prevM then trans = trans + 1; prevM = currentMask end
-end
-writeInteger(tasAddr + 0x08, MAX)  -- set rec count
+-- Release all keys, ensure no Pico input
+pico.send(0x00)
 
--- Setup for first playback (which serves as our "REC" baseline)
-writeInteger(tasAddr + 0x30, 6)            -- injectMode = 6
-writeInteger(tasAddr + 0x38, START_FRAME)  -- play start frame
-writeInteger(tasAddr + 0x0C, 0)            -- play position
-writeInteger(tasAddr + 0x18, 0)            -- prev mask
-writeInteger(tasAddr + 0x44, -1)           -- play dedup
-writeInteger(tasAddr + 0x48, 0)
-writeInteger(tasAddr + 0x508, 0)           -- poslock off
-writeInteger(tasAddr + 0x50C, 0)
-writeInteger(tasAddr + 0x5C, 0)            -- inputSource=0
+writeInteger(tasAddr, 1)  -- REC mode
+log(string.format("BASELINE REC started, frame=%d", getFrame()))
 
--- F5 restart via Pico HID
-local recF5ok, recF5frame = sendF5()
-if not recF5ok then
-  return cleanup(table.concat(results, "\n") .. "\nERROR: " .. tostring(recF5frame))
-end
-
--- Run baseline playback to capture reference coords
-for i = 0, MAX * 12 - 1, 4 do writeInteger(coordsAddr + i, 0) end
-writeInteger(tasAddr, 2)  -- PLAY mode
-local recStart = os.clock()
-log(string.format("BASELINE play started, mode=%d fft=%d frame=%d",
-  readInteger(tasAddr) or -1, readInteger(tasAddr + 0x520) or -1, getFrame()))
-
-if not waitForPlayPos(MAX - 2, 300000) then
+if not waitForRecCount(MAX, 120000) then
   writeInteger(tasAddr, 0)
-  return cleanup(table.concat(results, "\n") .. "\nERROR: Baseline playback did not complete")
+  return cleanup("ERROR: BASELINE REC did not reach " .. MAX .. " ticks")
 end
 writeInteger(tasAddr, 0)
-local recElapsed = os.clock() - recStart
 sleep(100)
 
--- Verify baseline (playback writes to playCoords)
-local z0 = readFloat(playCoords + 8)
-local zLast = readFloat(playCoords + (MAX-1) * 12 + 8)
-local travel = zLast - z0
-local recFps = recElapsed > 0 and MAX / recElapsed or 0
-results[#results+1] = string.format("BASELINE: nz=%d trans=%d travel=%.3f f5frame=%d %.0ffps(%.1fs)",
-  nz, trans, travel, recF5frame, recFps, recElapsed)
+-- Save baseline coords
+local baseX = {}
+local baseZ = {}
+local baseStartFrame = readInteger(tasAddr + 0x04) or 0
+for i = 0, MAX - 1 do
+  baseX[i] = readFloat(coordsAddr + i * 12) or 0
+  baseZ[i] = readFloat(coordsAddr + i * 12 + 8) or 0
+end
+local baseTravel = baseZ[MAX-1] - baseZ[0]
+results[#results+1] = string.format("BASELINE: travel=%.3f startFrame=%d", baseTravel, baseStartFrame)
+log(results[#results])
 
-if math.abs(travel) < 5 then return cleanup(table.concat(results, "\n") .. "\nERROR: Player barely moved") end
+if math.abs(baseTravel) < 5 then
+  return cleanup(table.concat(results, "\n") .. "\nERROR: Player barely moved in baseline")
+end
 
--- Save baseline coords (from coordsAddr — playback writes to playCoords, but
--- for baseline we need to copy from wherever Cave 2 stored them)
--- Actually, playback writes to playCoords. Let me use playCoords as baseline.
+-- ============================================================================
+-- PHASE 2: RECORD — REC with Pico steering (real HID input)
+-- ============================================================================
+log("=== PHASE 2: RECORD (Pico steering) ===")
+initRec()
+
+f5ok, f5frame = sendF5()
+if not f5ok then return cleanup(table.concat(results, "\n") .. "\nERROR REC F5: " .. tostring(f5frame)) end
+
+-- Make sure no keys are pressed before starting
+pico.send(0x00)
+sleep(100)
+
+writeInteger(tasAddr, 1)  -- REC mode
+log(string.format("RECORD REC started, frame=%d", getFrame()))
+
+-- Wait for race to start (first ~100 ticks are pre-race)
+if not waitForRecCount(100, 30000) then
+  writeInteger(tasAddr, 0)
+  return cleanup(table.concat(results, "\n") .. "\nERROR: REC stalled before tick 100")
+end
+
+-- Steer with Pico: LEFT 1s, RIGHT 1s, LEFT 1s, RIGHT 1s, release
+log("Pico steering: LEFT")
+pico.send(0x01)  -- LEFT
+sleep(1000)
+
+if not isGameAlive(2000) then
+  pico.send(0x00)
+  writeInteger(tasAddr, 0)
+  return cleanup(table.concat(results, "\n") .. "\nERROR: crash during LEFT steer")
+end
+
+log("Pico steering: RIGHT")
+pico.send(0x02)  -- RIGHT
+sleep(1000)
+
+if not isGameAlive(2000) then
+  pico.send(0x00)
+  writeInteger(tasAddr, 0)
+  return cleanup(table.concat(results, "\n") .. "\nERROR: crash during RIGHT steer")
+end
+
+log("Pico steering: LEFT")
+pico.send(0x01)  -- LEFT
+sleep(1000)
+
+log("Pico steering: RIGHT")
+pico.send(0x02)  -- RIGHT
+sleep(1000)
+
+-- Release
+pico.send(0x00)
+log("Pico steering: released")
+
+-- Wait for recording to reach MAX
+if not waitForRecCount(MAX, 120000) then
+  writeInteger(tasAddr, 0)
+  local count = readInteger(tasAddr + 0x08) or 0
+  return cleanup(table.concat(results, "\n") .. "\nERROR: REC stalled at " .. count .. "/" .. MAX)
+end
+writeInteger(tasAddr, 0)
+sleep(100)
+
+-- Read recording results
+local recCount = readInteger(tasAddr + 0x08) or 0
+local recStartFrame = readInteger(tasAddr + 0x04) or 0
+
+-- Save REC coords
+local recX = {}
 local recZ = {}
 for i = 0, MAX - 1 do
-  recZ[i] = readFloat(playCoords + i * 12 + 8)
+  recX[i] = readFloat(coordsAddr + i * 12) or 0
+  recZ[i] = readFloat(coordsAddr + i * 12 + 8) or 0
 end
 
--- ============================================================================
--- PLAYBACK TRIALS (also at natural tick rate)
--- ============================================================================
-local function runPlayback(label, recZ_ref)
-  writeInteger(tasAddr + 0x00, 0)
-  writeInteger(tasAddr + 0x38, START_FRAME)
-  writeInteger(tasAddr + 0x0C, 0)
-  writeInteger(tasAddr + 0x18, 0)
-  writeInteger(tasAddr + 0x44, -1)
-  writeInteger(tasAddr + 0x48, 0)
-  writeInteger(tasAddr + 0x508, 0)
-  writeInteger(tasAddr + 0x50C, 0)
-  writeInteger(tasAddr + 0x30, 6)
-  writeInteger(tasAddr + 0x5C, 0)            -- inputSource=0 (GAKS recording, Cave 1C blocks external)
-  for i = 0, MAX * 12 - 1, 4 do writeInteger(playCoords + i, 0) end
+-- Count non-zero inputs and transitions
+local nz = 0
+local trans = 0
+local prevM = -1
+for i = 0, recCount - 1 do
+  local b = readBytes(inputLog + i, 1, true)
+  local v = b and b[1] or 0
+  if v ~= 0 then nz = nz + 1 end
+  if v ~= prevM then trans = trans + 1; prevM = v end
+end
 
-  -- NATURAL tick rate for playback too
-  writeInteger(tasAddr + 0x520, 0)
+local recTravel = recZ[MAX-1] - recZ[0]
+results[#results+1] = string.format("RECORD: count=%d nz=%d trans=%d travel=%.3f startFrame=%d",
+  recCount, nz, trans, recTravel, recStartFrame)
+log(results[#results])
 
-  -- Reset tick diagnostics
-  writeInteger(tasAddr + 0x524, 0)
-  writeInteger(tasAddr + 0x528, 0)
+if nz == 0 then
+  return cleanup(table.concat(results, "\n") .. "\nERROR: No input recorded — Pico HID not reaching game")
+end
 
-  local f5ok, f5frame = sendF5()
-  if not f5ok then return label .. ": ERROR F5 failed: " .. tostring(f5frame) end
-
-
-
-  writeInteger(tasAddr, 2)  -- start playback
-  local playStart = os.clock()
-
-  if not waitForPlayPos(MAX - 2, 300000) then
-    writeInteger(tasAddr, 0)
-    return label .. ": ERROR playback did not complete (crash or timeout)"
+-- Check BASELINE vs RECORD X divergence (steering must change path)
+local maxBaseVsRecX = 0
+for i = 0, MAX - 1 do
+  if baseZ[i] ~= 0 and recZ[i] ~= 0 then
+    local dx = math.abs(recX[i] - baseX[i])
+    if dx > maxBaseVsRecX then maxBaseVsRecX = dx end
   end
+end
+results[#results+1] = string.format("STEER_CHECK: baseVsRec_maxDeltaX=%.3f STEERING=%s",
+  maxBaseVsRecX, maxBaseVsRecX > 1.0 and "YES" or "NO")
+log(results[#results])
 
-  local finalIdx = readInteger(tasAddr + 0x0C)
+-- ============================================================================
+-- PHASE 3: PLAYBACK — PLAY from recorded input, Pico CLOSED
+-- ============================================================================
+log("=== PHASE 3: PLAYBACK (no Pico) ===")
+
+-- F5 restart (need Pico for this)
+f5ok, f5frame = sendF5()
+if not f5ok then return cleanup(table.concat(results, "\n") .. "\nERROR PLAY F5: " .. tostring(f5frame)) end
+
+-- CLOSE PICO before playback — proves no Pico input during PLAY
+pico.send(0x00)
+pico.close()
+log("Pico CLOSED before playback")
+
+-- Setup PLAY
+writeInteger(tasAddr + 0x00, 0)
+writeInteger(tasAddr + 0x30, 6)
+writeInteger(tasAddr + 0x38, recStartFrame)  -- use same start frame as REC
+writeInteger(tasAddr + 0x0C, 0)
+writeInteger(tasAddr + 0x18, 0)
+writeInteger(tasAddr + 0x44, -1)
+writeInteger(tasAddr + 0x48, 0)
+writeInteger(tasAddr + 0x508, 0)
+writeInteger(tasAddr + 0x50C, 0)
+writeInteger(tasAddr + 0x5C, 0)
+writeInteger(tasAddr + 0x520, 0)  -- natural ticks
+for i = 0, MAX * 12 - 1, 4 do writeInteger(playCoords + i, 0) end
+
+writeInteger(tasAddr, 2)  -- PLAY mode
+local playStart = os.clock()
+log(string.format("PLAY started, frame=%d", getFrame()))
+
+if not waitForPlayPos(MAX - 2, 120000) then
   writeInteger(tasAddr, 0)
-  local playElapsed = os.clock() - playStart
-  sleep(100)
+  local pos = readInteger(tasAddr + 0x0C) or 0
+  return cleanup(table.concat(results, "\n") .. "\nERROR: PLAY stalled at pos " .. pos)
+end
+writeInteger(tasAddr, 0)
+local playElapsed = os.clock() - playStart
+sleep(100)
 
-  -- Calculate drift
-  local pz0 = readFloat(playCoords + 8)
-  local initOff = pz0 - recZ_ref[0]
-  local maxAbs = 0; local maxRel = 0; local firstDrift = -1
-  for i = 0, MAX - 1 do
-    local pz = readFloat(playCoords + i * 12 + 8)
-    if recZ_ref[i] ~= 0 and pz ~= 0 then
-      local d = math.abs(pz - recZ_ref[i])
-      if d > maxAbs then maxAbs = d end
-      local rel = math.abs((pz - recZ_ref[i]) - initOff)
-      if rel > maxRel then maxRel = rel end
-      if firstDrift == -1 and rel > 0.001 then firstDrift = i end
-    end
+-- Calculate REC vs PLAY drift (must be zero)
+local maxDriftZ = 0
+local maxDriftX = 0
+local firstDrift = -1
+for i = 1, MAX - 1 do
+  local px = readFloat(playCoords + i * 12) or 0
+  local pz = readFloat(playCoords + i * 12 + 8) or 0
+  if recZ[i] ~= 0 and pz ~= 0 then
+    local dz = math.abs(pz - recZ[i])
+    local dx = math.abs(px - recX[i])
+    if dz > maxDriftZ then maxDriftZ = dz end
+    if dx > maxDriftX then maxDriftX = dx end
+    if firstDrift == -1 and (dz > 0.001 or dx > 0.001) then firstDrift = i end
   end
-
-  local realTicks2 = readInteger(tasAddr + 0x524) or 0
-  local forcedTicks2 = readInteger(tasAddr + 0x528) or 0
-  local playFps = playElapsed > 0 and MAX / playElapsed or 0
-  return string.format("%s: drift=%.9f rel=%.6f off=%.3f idx=%d driftAt=%d %.0ffps(%.1fs) realTicks=%d",
-    label, maxAbs, maxRel, initOff, finalIdx, firstDrift, playFps, playElapsed, realTicks2)
 end
 
-results[#results+1] = runPlayback("PLAY1", recZ)
-results[#results+1] = runPlayback("PLAY2", recZ)
+-- Check PLAY vs BASELINE X divergence (playback must also differ from baseline)
+local maxPlayVsBaseX = 0
+for i = 0, MAX - 1 do
+  local px = readFloat(playCoords + i * 12) or 0
+  if baseZ[i] ~= 0 and px ~= 0 then
+    local dx = math.abs(px - baseX[i])
+    if dx > maxPlayVsBaseX then maxPlayVsBaseX = dx end
+  end
+end
 
-return cleanup(table.concat(results, "\n"))
+local playFps = playElapsed > 0 and MAX / playElapsed or 0
+results[#results+1] = string.format("PLAY: driftZ=%.9f driftX=%.6f firstDrift=%d %.0ffps(%.1fs)",
+  maxDriftZ, maxDriftX, firstDrift, playFps, playElapsed)
+results[#results+1] = string.format("PLAY_VS_BASE: maxDeltaX=%.3f REPLAY_STEERED=%s",
+  maxPlayVsBaseX, maxPlayVsBaseX > 1.0 and "YES" or "NO")
+
+-- Final verdict
+local steeringWorks = maxBaseVsRecX > 1.0
+local replaySteered = maxPlayVsBaseX > 1.0
+local zeroDrift = maxDriftZ < 0.001 and maxDriftX < 0.001
+results[#results+1] = string.format("VERDICT: steering=%s replay_steered=%s zero_drift=%s",
+  steeringWorks and "PASS" or "FAIL",
+  replaySteered and "PASS" or "FAIL",
+  zeroDrift and "PASS" or "FAIL")
+
+log(table.concat(results, "\n"))
+
+-- cleanup without pico (already closed)
+writeInteger(tasAddr + 0x520, 0)
+writeInteger(tasAddr + 0x00, 0)
+if _logFile then pcall(function() _logFile:close() end); _logFile = nil end
+print = origPrint
+return table.concat(results, "\n")

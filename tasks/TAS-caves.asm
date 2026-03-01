@@ -116,7 +116,7 @@
 //   +0x52C DWORD diag_frame_count    (render frame count since cave install)
 //   +0x534 DWORD GetAsyncKeyState_addr (stored by Lua; used by Cave 2 REC mode 6 source 0)
 //   +0xA000 rec_event_log (12 bytes/event: u16 offset, u16 seq, u8 bit, u8 down, u8 vk, u8 msgKind, u32 lParam)
-//   +0x100 input log (1 byte/frame)
+//   (input log MOVED to separate tasInputLog allocation — was at +0x100 but overlapped +0x500 config)
 //
 // Input bitmask:
 //   bit 0 LEFT   (VK 0x25, scan 0x4B)
@@ -133,10 +133,13 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26022816
+  dd 26030103
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
+
+alloc(tasInputLog, 65536)
+registersymbol(tasInputLog)
 
 
 // ============================================================================
@@ -411,19 +414,19 @@ tmcWmAppendDoStore:
   inc dword ptr [tasState+6C]
 
 tmcWmRecDone:
-  // WM-sourced record modes (>=1): eat tracked key messages so only Cave 2
-  // injection drives game state. This keeps recording/playback timing symmetric.
+  // When inject_mode=6: eat tracked key messages so only Cave 2 injection
+  // drives game state. This keeps recording/playback timing symmetric.
   // Skip eat while Cave 2 is actively injecting (cave2_injecting flag at +0x80),
   // otherwise injected Win32+1830 calls would be swallowed and controls die.
-  cmp dword ptr [tasState+5C], 1
-  jb tmcWmDone
+  cmp dword ptr [tasState+30], 6
+  jne tmcWmDone
   cmp dword ptr [tasState+80], 0
   je tmcWmEatNatural
   inc dword ptr [tasState+D0]
   jmp tmcWmDone
 tmcWmEatNatural:
   inc dword ptr [tasState+BC]
-  xor eax, eax
+  mov al, 01
   ret 14
 
 tmcWmDone:
@@ -844,7 +847,7 @@ tr_play_latch_done:
   inc eax
   cmp eax, [tasState+08]
   jae tr_play_m6_clamp
-  movzx esi, byte ptr [tasState+100+eax]
+  movzx esi, byte ptr [tasInputLog+eax]
   dec eax
   jmp tr_play_have_mask
 tr_play_m6_clamp:
@@ -860,7 +863,7 @@ tr_play_m6_clamp:
   movzx esi, byte ptr [tasState+FF+eax]   // input[index-1]
   jmp tr_play_have_mask
 tr_play_frame_cur:
-  movzx esi, byte ptr [tasState+100+eax]  // input[index]
+  movzx esi, byte ptr [tasInputLog+eax]  // input[index]
   jmp tr_play_have_mask
 tr_play_frame0:
   xor esi, esi
@@ -1207,16 +1210,13 @@ tr_pbw_a_down0:
 tr_pbw_a_down_done:
 tr_pbw_m6_as_done:
   pop ecx
-  // Route transitions through fullwm (+1830 Translate).
-  // Buffer+action_state writes alone don't steer (confirmed v0x26022806).
-  // The fullwm path steers but with ~8 drift due to timing (Cave 2 is mid-tick).
+  // Route transitions through direct handlers (+3940/+3980).
+  // Must use the SAME handler path as REC (direct +3940/+3980) for symmetry.
+  // The fullwm path (+1830 Translate) causes ~8 drift due to extra state management.
   test edi, edi
   jz tr_done
-  mov eax, [tasMsgCap]
-  test eax, eax
-  jz tr_done                         // no tasMsgCap → can't do fullwm, skip
-  mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough
-  jmp tr_play_apply_fullwm           // call +1830 Translate for changed keys
+  mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough for +3940/+3980
+  jmp tr_play_apply_direct           // call direct handlers for changed keys (EDI)
 tr_pbw_mode6_skip:
   test edi, edi
   jz tr_done                          // no transitions → buffer written, skip direct handlers
@@ -1734,7 +1734,7 @@ tr_play_apply_postmsg:
   jbe @f
   mov eax, ecx                      // clamp to last frame
 @@:
-  movzx esi, byte ptr [tasState+100+eax]  // input[index + lookAhead]
+  movzx esi, byte ptr [tasInputLog+eax]  // input[index + lookAhead]
 tr_pm_have_mask:
   pop eax
 
@@ -2208,14 +2208,19 @@ tr_rec_buf_done:
   //   7: WM live-mask + Cave2 full-WM injection parity + DI buffer suppress
   //      (suppress raw buffer bytes so natural DI path doesn't double-apply).
   //      Safety fallback: if no WM key traffic observed yet, don't force WM mask.
-  // Suppression:
+  // Suppression: zero raw DirectInput buffer so Cave 2 has full control.
   //   - source 6 always suppresses raw buffer (parity mode)
   //   - source 7 suppresses only after first WM key edge
+  //   - source 0 + inject_mode 6: suppress (Cave 2 will overwrite with GAKS values)
   //   - source 1 does NOT suppress (keeps native hardware control alive)
   cmp dword ptr [tasState+5C], 6
   je tr_rec_suppress
   cmp dword ptr [tasState+5C], 7
   je tr_rec_suppress_src7
+  cmp dword ptr [tasState+5C], 0
+  jne tr_rec_source_done
+  cmp dword ptr [tasState+30], 6
+  je tr_rec_suppress
   jmp tr_rec_source_done
 tr_rec_suppress_src7:
   cmp dword ptr [tasState+B8], 0
@@ -2824,7 +2829,7 @@ tr_rec_after_inject:
   jae tr_done
 
   // Log input byte (always, latest mask wins)
-  lea edi, [tasState+100]
+  lea edi, [tasInputLog]
   mov [edi+eax], dl
 
   // Dedup: only capture coords on FIRST tick for each offset.
@@ -3004,7 +3009,7 @@ tp_pre_dedup_legacy:
 tp_pre_dedup_done:
 
   // Desired mask for this frame
-  movzx esi, byte ptr [tasState+100+eax]
+  movzx esi, byte ptr [tasInputLog+eax]
   mov [tasState+0C], eax            // expose playback index for UI
   inc dword ptr [tasState+98]       // diag: pre-pump mask-stage frames
 
@@ -3205,7 +3210,7 @@ tp_postpump_skip_diag:
   mov [tasState+34], ebx
 
   // Desired mask (input[index] for source >= 1)
-  movzx esi, byte ptr [tasState+100+eax]
+  movzx esi, byte ptr [tasInputLog+eax]
 
   // changed bits
   mov edi, [tasState+18]
@@ -3290,7 +3295,7 @@ tp_postpump_mode3:
   // Cave 2 will update it when it processes this frame.
 
   // Desired mask for this frame
-  movzx esi, byte ptr [tasState+100+eax]
+  movzx esi, byte ptr [tasInputLog+eax]
 
   // Resolve DI buffer: [SG+1D5450]+530+30
   mov ecx, [Supreme_Game.dll+1D5450]
@@ -3411,7 +3416,7 @@ tp_postpump_legacy:
   jae tp_playback_done
 
   // Desired mask for this frame
-  movzx esi, byte ptr [tasState+100+eax]
+  movzx esi, byte ptr [tasInputLog+eax]
 
   // Expected coords for drift UI
   lea edx, [eax+eax*2]
@@ -4258,7 +4263,10 @@ alloc(tasFixedTickCave, 256)
 
 tasFixedTickCave:
   // Always compute the real tick count first (maintains FPU stack)
-  call 0046204C
+  // Use fisttp (SSE3 truncation) instead of broken __ftol which returns garbage.
+  // __ftol uses fistp (round-to-nearest) giving 125 ticks/sec instead of 100.
+  fisttp dword ptr [esp-04]
+  mov eax, [esp-04]
   // Diagnostics: always accumulate real tick count and frame count
   add [tasState+524], eax             // +0x524: sum of real (unforced) ticks
   inc dword ptr [tasState+52C]        // +0x52C: render frame count

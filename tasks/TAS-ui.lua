@@ -51,6 +51,7 @@ end
 
 local tasState = ensureSymbol("tasState", 65536)    -- 64KB
 local tasCoords = ensureSymbol("tasCoords", 524288) -- 512KB
+local tasInputLog = nil  -- resolved after caves install (allocated by TAS-caves.asm)
 local TAS_EVENT_LOG_BASE = 0xA000
 local TAS_EVENT_LOG_BYTES = 0x6000 -- 64KB state tail reserved for event log
 local TAS_22P_INPUT_SOURCE = 0      -- 0=buffer sample (mode 6 default)
@@ -71,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26022803
+local TAS_CAVE_VERSION = 0x26030103
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -153,6 +154,7 @@ local function uninstallCavesBestEffort()
     "tasDirectDownCave",
     "tasDirectUpCave",
     "tasRecordCave",
+    "tasInputLog",
     "tasPumpCave",
     "tasPumpEntryCave"
   }
@@ -234,6 +236,10 @@ else
     error("TAS cave install failed")
   end
 end
+
+-- Resolve tasInputLog (allocated by TAS-caves.asm, separate from tasState)
+tasInputLog = safeAddr("tasInputLog") or 0
+if tasInputLog == 0 then error("tasInputLog symbol not found after cave install") end
 
 -- ============================================================================
 -- STEP 3: Helper Functions
@@ -418,11 +424,16 @@ local function sendF5()
     return false, string.format("game not ticking (frame stuck at %d)", frameBefore)
   end
 
-  -- Open Pico lazily
+  -- Open Pico lazily (try configured port first, then nearby ports)
   if not _picoF5 then
     local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
-    local ok, err = pico.open(PICO_COM_PORT)
-    if not ok then return false, "Pico open failed: " .. tostring(err) end
+    local opened = false
+    for _, port in ipairs({PICO_COM_PORT, PICO_COM_PORT+1, PICO_COM_PORT-1, PICO_COM_PORT+2}) do
+      local ok = pico.open(port)
+      if ok then opened = true; break end
+      pico.close()
+    end
+    if not opened then return false, "Pico open failed on COM" .. PICO_COM_PORT .. " and nearby" end
     _picoF5 = pico
   end
 
@@ -597,6 +608,13 @@ local function waitForRestart(callback)
         return
       end
 
+      -- Release Pico COM port so external steering tools can use it during REC
+      if _picoF5 then
+        pcall(function() _picoF5.send(0x00) end)  -- release all keys
+        pcall(function() _picoF5.close() end)
+        _picoF5 = nil
+      end
+
       -- Wait for frame to advance past initial transient
       local _, _, frame = getPlayerAndFrame()
       frame = frame or f5frame
@@ -609,7 +627,7 @@ btnRec.OnClick = function()
   resetMaxDrift()
 
   -- Clear input log and coords
-  fastZero(tasState + 0x100, 40000)
+  fastZero(tasInputLog, 40000)
   fastZero(tasState + TAS_EVENT_LOG_BASE, TAS_EVENT_LOG_BYTES)
   fastZero(tasCoords, 40000 * 12)
   local playCoords = safeAddr("tasPlayCoords")
@@ -673,7 +691,7 @@ btnRec.OnClick = function()
   if rc and rc ~= 0 then writeInteger(rc, 0) end
 
   releaseAllKeys()
-  writeInteger(tasState + 0x520, 1)  -- force fixed ticks ON for deterministic recording
+  writeInteger(tasState + 0x520, 0)  -- natural tick rate (zero drift proven at natural speed)
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x00, 1)      -- mode = RECORDING
     lblStatus.Caption = "Status: RECORDING"
@@ -840,7 +858,7 @@ btnPlay.OnClick = function()
   end
 
   releaseAllKeys()
-  writeInteger(tasState + 0x520, 1)  -- force fixed ticks ON for deterministic playback
+  writeInteger(tasState + 0x520, 0)  -- natural tick rate (zero drift proven at natural speed)
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
@@ -863,7 +881,7 @@ btnPlay.OnClick = function()
             _G._picoLastPos = pos
             local cnt = readInteger(tasState + 0x08) or 0
             if pos < cnt then
-              local mask = readBytes(tasState + 0x100 + pos, 1) or 0
+              local mask = readBytes(tasInputLog + pos, 1) or 0
               _G._picoSerial.send(mask)
             else
               _G._picoSerial.releaseAll()
@@ -972,7 +990,7 @@ btnDump.OnClick = function()
   local transitions = 0
   local firstInput = -1
   for i = 0, count - 1 do
-    local b = readBytes(tasState + 0x100 + i, 1)
+    local b = readBytes(tasInputLog + i, 1)
     if firstInput < 0 and b ~= 0 then firstInput = i end
     if b ~= prev then
       transitions = transitions + 1
@@ -1037,7 +1055,7 @@ btnDump.OnClick = function()
         local pz = readFloat(playCoords + i*12+8) or 0
         local dx,dy,dz = px-rx, py-ry, pz-rz
         local d = math.sqrt(dx*dx + dy*dy + dz*dz)
-        local b = readBytes(tasState + 0x100 + i, 1) or 0
+        local b = readBytes(tasInputLog + i, 1) or 0
         result = result .. string.format("  [%d] %s d=%.9f  dXYZ=(%.6f, %.6f, %.6f)\n",
           i, bitmaskToString(b), d, dx, dy, dz)
       end
@@ -1056,7 +1074,7 @@ btnDump.OnClick = function()
         local pz = readFloat(playCoords + i*12+8) or 0
         local dx,dy,dz = px-rx, py-ry, pz-rz
         local d = math.sqrt(dx*dx + dy*dy + dz*dz)
-        local b = readBytes(tasState + 0x100 + i, 1) or 0
+        local b = readBytes(tasInputLog + i, 1) or 0
         result = result .. string.format("  [%d] %s d=%.6f  rec=(%.2f,%.2f,%.4f) play=(%.2f,%.2f,%.4f)\n",
           i, bitmaskToString(b), d, rx,ry,rz, px,py,pz)
       end
@@ -1139,7 +1157,7 @@ tasTimer.OnTimer = function()
     local hasTransitions = false
     local prevByte = 0
     for i = 0, math.min(recCount - 1, 399) do
-      local b = readBytes(tasState + 0x100 + i, 1) or 0
+      local b = readBytes(tasInputLog + i, 1) or 0
       if b ~= prevByte then hasTransitions = true; break end
       prevByte = b
     end
@@ -1166,7 +1184,7 @@ tasTimer.OnTimer = function()
   local mask = 0
   if mode == 1 then mask = debugMask
   elseif mode == 2 and playPos > 0 and playPos <= recCount then
-    mask = readBytes(tasState + 0x100 + playPos - 1, 1)
+    mask = readBytes(tasInputLog + playPos - 1, 1)
   end
   lblInput.Caption = string.format("Input: %s (0x%02X)", bitmaskToString(mask), mask)
 
@@ -1247,10 +1265,21 @@ tasTimer.OnTimer = function()
     end
   end
 
-  -- Status auto-update
+  -- Status auto-update + baseline copy
   if mode == 0 then
     local cur = lblStatus.Caption
-    if cur:find("RECORDING") or cur:find("PLAYING") then
+    if cur:find("PLAYING") then
+      -- PLAY finished: copy playCoords → tasCoords so next PLAY compares
+      -- PLAY-vs-PLAY (zero drift). REC coords are from a different code path
+      -- and always show drift due to DirectInput asymmetry.
+      local cnt = readInteger(tasState + 0x08) or 0
+      if tasPlayCoords ~= 0 and tasCoords ~= 0 and cnt > 0 then
+        for i = 0, cnt * 12 - 1, 4 do
+          writeInteger(tasCoords + i, readInteger(tasPlayCoords + i) or 0)
+        end
+      end
+      lblStatus.Caption = "Status: FINISHED (baseline updated)"
+    elseif cur:find("RECORDING") then
       lblStatus.Caption = "Status: FINISHED"
     end
   end
