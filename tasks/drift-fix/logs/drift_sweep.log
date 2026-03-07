@@ -1,0 +1,6 @@
+SWEEP_START repeats=1 cases=1
+CASE_DEF 1 name=baseline_r1_p2_gap0 self=false startDelta=0 selfMoveDelta=0 gapMs=0 holdMs=1000 recSource=1 playSource=2
+CASE_START name=baseline_r1_p2_gap0
+CASE_RUN name=baseline_r1_p2_gap0 run=1 status=OK drift=0.018494000 driftX=0.018494 driftZ=0.009635925 onsetLag=-0.500 onsetLagL=-1.000 onsetLagR=0.000 onsetSkew=-1.000 edgeShift=-0.667 m03=0 pass=false
+SWEEP_DONE repeats=1 cases=1
+RANK 1 score=43.980350000 medDrift=0.018494000 medDx=0.018494 medDz=0.009635925 medOnsetLag=-0.500 medAbsOnsetLag=0.500 medLagL=-1.000 medLagR=+0.000 medLagSkew=-1.000 magGainErr=0.1617 magHoldErr=0.0548 magGainErrL=0.2984 magGainErrR=0.0249 medEdgeShift=-0.667 medM03=0.0 pass=0/1 ok=1 fail=0 cfg[self=false,startDelta=0,selfMoveDelta=0,gapMs=0,holdMs=1000,recSource=1,playSource=2] name=baseline_r1_p2_gap0

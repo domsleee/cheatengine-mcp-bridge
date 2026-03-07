@@ -1,0 +1,29 @@
+CASE es0_c0_p4 driftX=0.175537 driftZ=0.125236511 onset=-0.500 edge=-1.000 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es1_c1_p4 driftX=0.294373 driftZ=0.103157043 onset=0.000 edge=-1.375 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es1_c2_p4 driftX=0.039490 driftZ=0.051368713 onset=0.000 edge=-0.125 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es1_c4_p4 driftX=0.086975 driftZ=0.053810120 onset=0.000 edge=-0.500 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE esm1_c1_p4 driftX=0.559204 driftZ=0.287559509 onset=-0.500 edge=-1.750 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es0_c0_p2 driftX=0.331970 driftZ=0.091346741 onset=-0.500 edge=0.000 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es1_c1_p2 driftX=0.024109 driftZ=0.113227844 onset=0.000 edge=-0.750 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es1_c2_p2 driftX=n/a driftZ=n/a onset=n/a edge=n/a verdict=n/a
+CASE esm1_c1_p2 driftX=0.566528 driftZ=0.417793274 onset=-1.000 edge=-0.750 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es0_c0_p1 driftX=n/a driftZ=n/a onset=n/a edge=n/a verdict=n/a
+CASE es1_c1_p1 driftX=n/a driftZ=n/a onset=n/a edge=n/a verdict=n/a
+CASE esm1_c1_p1 driftX=0.541565 driftZ=0.099754333 onset=-2.000 edge=-1.000 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es0_c0_p2 driftX=0.247009 driftZ=0.066146851 onset=-1.000 edge=-1.500 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE es1_c1_p2 driftX=n/a driftZ=n/a onset=n/a edge=n/a verdict=n/a
+CASE es1_c2_p2 driftX=n/a driftZ=n/a onset=n/a edge=n/a verdict=n/a
+CASE p4_t67_es1_c2 driftX=0.288696 driftZ=0.087982178 onset=0.250 onsetL=0.500 onsetR=0.000 edge=-1.000 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t69_es1_c2 driftX=0.129883 driftZ=0.083969116 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-0.875 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c3 driftX=0.360291 driftZ=0.117919922 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-1.125 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es0_c0_retest driftX=0.331665 driftZ=0.101577759 onset=0.000 onsetL=0.000 onsetR=0.000 edge=+0.875 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_retest driftX=0.043335 driftZ=0.032249451 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-0.750 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_retest2 driftX=0.059875 driftZ=0.031410217 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-0.125 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p3_t68_es1_c2 driftX=0.281311 driftZ=0.041893005 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-0.667 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_repA driftX=n/a driftZ=n/a onset=n/a onsetL=n/a onsetR=n/a edge=n/a verdict=n/a
+CASE p4_t68_es1_c2_repB driftX=0.054504 driftZ=0.052322388 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-0.125 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_repC driftX=0.395203 driftZ=0.084518433 onset=0.000 onsetL=0.000 onsetR=0.000 edge=-1.000 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_varA driftX=n/a driftZ=n/a firstDrift=n/a recStart=n/a trans1=n/a edge=n/a verdict=n/a
+CASE p4_t68_es1_c2_varB driftX=0.156189 driftZ=0.106933594 firstDrift=253 recStart=254 trans1=125 edge=-1.000 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_varC driftX=0.082703 driftZ=0.095710754 firstDrift=178 recStart=254 trans1=120 edge=-0.625 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL
+CASE p4_t68_es1_c2_varD driftX=0.363647 driftZ=0.240707397 firstDrift=133 recStart=254 trans1=121 edge=+0.750 verdict=steering=PASS replay_steered=PASS zero_drift=FAIL

@@ -57,7 +57,7 @@ local TAS_EVENT_LOG_BYTES = 0x6000 -- 64KB state tail reserved for event log
 local TAS_22P_INPUT_SOURCE = 0      -- 0=buffer sample (mode 6 default)
 local TAS_MODE5_DIAG_PLAYBACK = false -- keep stable default path (direct parity / source=6)
 local TAS_BUFWRITE_PLAYBACK = false  -- Option 3: DI bufwrite + direct handlers (disabled: use fullwm)
-local TAS_PURE_BUFWRITE = true        -- Mode 6: pure buffer write (no handler calls) — ZERO DRIFT
+local TAS_PURE_BUFWRITE = true        -- Mode 6 playback path (inject from recorded log)
 local TAS_POSTMSG_PLAYBACK = false    -- Mode 8: PostMessage from Cave 2 (game thread)
 local TAS_POSTMSG_LOOKAHEAD = 1       -- Mode 8: frames to look ahead (0=same frame, 1=next frame)
 local TAS_HW_HID_PLAYBACK = false    -- Mode 7: hardware HID keyboard via Pico
@@ -72,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26030103
+local TAS_CAVE_VERSION = 0x26030420
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -103,26 +103,46 @@ local function isJmpHooked(address)
   return b == 0xE9
 end
 
+local function nearJmpTarget(address)
+  if not isJmpHooked(address) then return 0 end
+  local rel = readInteger(address + 1) or 0
+  if rel >= 0x80000000 then rel = rel - 0x100000000 end
+  local target = address + 5 + rel
+  if target < 0 then target = target + 0x100000000 end
+  return target
+end
+
 local function cavesAlreadyInstalled()
   local sg = safeAddr("Supreme_Game.dll")
+  local supreme = safeAddr("Supreme.exe")
   local kernel = safeAddr("HMG_Kernel.dll")
   local w32 = safeAddr("HMG_Cetsup_Win32.dll")
   local msgCap = safeAddr("tasMsgCap") or 0
+  local recordCave = safeAddr("tasRecordCave") or 0
+  local pumpCave = safeAddr("tasPumpCave") or 0
+  local msgCapCave = safeAddr("tasMsgCapCave") or 0
+  local msgLoopCave = safeAddr("tasMsgLoopCave") or 0
   local verAddr = safeAddr("tasCaveVersion") or 0
   local ver = (verAddr ~= 0) and (readInteger(verAddr) or 0) or 0
-  if not sg or sg == 0 or not kernel or kernel == 0 or not w32 or w32 == 0 then
+  if not sg or sg == 0 or not supreme or supreme == 0 or not kernel or kernel == 0 or not w32 or w32 == 0 then
     return false
   end
   return isJmpHooked(sg + 0x9E8F0) and
          isJmpHooked(sg + 0x13FE40) and
          isJmpHooked(kernel + 0x497B) and
+         isJmpHooked(supreme + 0x55980) and
          isJmpHooked(w32 + 0x1830) and
+         nearJmpTarget(sg + 0x13FE40) == recordCave and
+         nearJmpTarget(kernel + 0x497B) == pumpCave and
+         nearJmpTarget(supreme + 0x55980) == msgLoopCave and
+         nearJmpTarget(w32 + 0x1830) == msgCapCave and
          msgCap ~= 0 and
          ver == TAS_CAVE_VERSION
 end
 
 local function uninstallCavesBestEffort()
   local sg = safeAddr("Supreme_Game.dll") or 0
+  local supreme = safeAddr("Supreme.exe") or 0
   local kernel = safeAddr("HMG_Kernel.dll") or 0
   local w32 = safeAddr("HMG_Cetsup_Win32.dll") or 0
 
@@ -131,6 +151,9 @@ local function uninstallCavesBestEffort()
     if sg ~= 0 then
       writeBytes(sg + 0x9E8F0, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)
       writeBytes(sg + 0x13FE40, 0x55, 0x8B, 0xEC, 0x6A, 0xFF)
+    end
+    if supreme ~= 0 then
+      writeBytes(supreme + 0x55980, 0xFF, 0xD3, 0x84, 0xC0, 0x0F, 0x85, 0x0B, 0x00, 0x00, 0x00)
     end
     if kernel ~= 0 then
       writeBytes(kernel + 0x497B, 0xE8, 0x60, 0x02, 0x00, 0x00)
@@ -156,7 +179,20 @@ local function uninstallCavesBestEffort()
     "tasRecordCave",
     "tasInputLog",
     "tasPumpCave",
-    "tasPumpEntryCave"
+    "tasPumpEntryCave",
+    "tasMsgLoopCave",
+    "tasWrapCallScratch",
+    "tasRecEventRetLog",
+    "tasRecEventArg10Log",
+    "tasRecEventArg14Log",
+    "tasRecEventLoopSeqLog",
+    "tasPlayEventLoopSeqLog",
+    "tasPlayEventSrcLog",
+    "tasPlayEventModeLog",
+    "tasPlayEventGateNeedLoopLog",
+    "tasPlayEventGateHaveLoopLog",
+    "tasPlayEventGateSeenLog",
+    "tasPlayEventGateSkipLog"
   }
   local lines = {}
   for _, s in ipairs(sym) do
@@ -246,12 +282,14 @@ if tasInputLog == 0 then error("tasInputLog symbol not found after cave install"
 -- ============================================================================
 
 local postMsgAddr = getAddress("user32.PostMessageA")
+local sendMsgAddr = getAddress("user32.SendMessageA")
 local hwnd = findWindow(nil, "Supreme Snowboarding")
 if not hwnd or hwnd == 0 then hwnd = findWindow("Supreme", nil) end
 
 -- Write hwnd and PostMessageA to tasState for the cave
 writeInteger(tasState + 0x10, hwnd)
 writeInteger(tasState + 0x14, postMsgAddr)
+writeInteger(tasState + 0x518, sendMsgAddr)
 -- Store SetForegroundWindow address for Cave 2 focus helper
 local sfwAddr = getAddress("user32.SetForegroundWindow")
 writeInteger(tasState + 0x514, sfwAddr)
@@ -428,10 +466,14 @@ local function sendF5()
   if not _picoF5 then
     local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
     local opened = false
-    for _, port in ipairs({PICO_COM_PORT, PICO_COM_PORT+1, PICO_COM_PORT-1, PICO_COM_PORT+2}) do
+    -- Avoid probing likely console CDC ports (commonly +1 from data port).
+    -- Console can interpret binary bytes (e.g., 0x03) as control chars.
+    for _, port in ipairs({PICO_COM_PORT, PICO_COM_PORT-1, PICO_COM_PORT-2}) do
+      if port and port > 0 then
       local ok = pico.open(port)
       if ok then opened = true; break end
       pico.close()
+      end
     end
     if not opened then return false, "Pico open failed on COM" .. PICO_COM_PORT .. " and nearby" end
     _picoF5 = pico
@@ -641,7 +683,7 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x08, 0)  -- count
   writeInteger(tasState + 0x0C, 0)  -- playback pos
   writeInteger(tasState + 0x18, 0)  -- prev mask
-  writeInteger(tasState + 0x30, 6)  -- mode 6: pure buffer write (zero drift)
+  writeInteger(tasState + 0x30, 6)  -- mode 6: playback injection from recorded input log
   writeInteger(tasState + 0x34, -1) -- last replay frame gate
   writeInteger(tasState + 0x38, -1) -- play_start_frame
   writeInteger(tasState + 0x3C, -1) -- play_coords_index
@@ -832,6 +874,7 @@ btnPlay.OnClick = function()
   hwnd = h
   writeInteger(tasState + 0x10, hwnd)
   writeInteger(tasState + 0x14, getAddress("user32.PostMessageA"))
+  writeInteger(tasState + 0x518, getAddress("user32.SendMessageA"))
   tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
   -- Clear replayCapture so Cave 1 picks up fresh pointer after restart
@@ -1265,20 +1308,11 @@ tasTimer.OnTimer = function()
     end
   end
 
-  -- Status auto-update + baseline copy
+  -- Status auto-update
   if mode == 0 then
     local cur = lblStatus.Caption
     if cur:find("PLAYING") then
-      -- PLAY finished: copy playCoords → tasCoords so next PLAY compares
-      -- PLAY-vs-PLAY (zero drift). REC coords are from a different code path
-      -- and always show drift due to DirectInput asymmetry.
-      local cnt = readInteger(tasState + 0x08) or 0
-      if tasPlayCoords ~= 0 and tasCoords ~= 0 and cnt > 0 then
-        for i = 0, cnt * 12 - 1, 4 do
-          writeInteger(tasCoords + i, readInteger(tasPlayCoords + i) or 0)
-        end
-      end
-      lblStatus.Caption = "Status: FINISHED (baseline updated)"
+      lblStatus.Caption = "Status: FINISHED"
     elseif cur:find("RECORDING") then
       lblStatus.Caption = "Status: FINISHED"
     end

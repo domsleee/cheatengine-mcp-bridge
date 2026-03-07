@@ -22,12 +22,19 @@ PicoSerial.comPort = nil
 PicoSerial.logPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\pico.log"
 PicoSerial.logHandle = nil
 
+local function wallClock()
+  return os.date("%Y-%m-%d %H:%M:%S")
+end
+
 local function picoLog(msg)
   if not PicoSerial.logHandle then
-    PicoSerial.logHandle = io.open(PicoSerial.logPath, "w")
+    PicoSerial.logHandle = io.open(PicoSerial.logPath, "a")
+    if PicoSerial.logHandle then
+      PicoSerial.logHandle:write(string.format("\n=== session %s cpu=%.3fs ===\n", wallClock(), os.clock()))
+    end
   end
   if PicoSerial.logHandle then
-    PicoSerial.logHandle:write(string.format("[%.3f] %s\n", os.clock(), msg))
+    PicoSerial.logHandle:write(string.format("[%s cpu=%.3fs] %s\n", wallClock(), os.clock(), msg))
     PicoSerial.logHandle:flush()
   end
 end
@@ -40,10 +47,6 @@ function PicoSerial.open(comPort)
   picoLog("open COM" .. tostring(comPort))
   local path = "\\\\.\\COM" .. tostring(comPort)
   local h, err = io.open(path, "wb")
-  if not h then
-    picoLog("path1 failed: " .. tostring(err) .. ", trying fallback")
-    h, err = io.open("COM" .. tostring(comPort), "wb")
-  end
   if not h then
     picoLog("OPEN FAILED: " .. tostring(err))
     return false, "Failed to open " .. path .. ": " .. tostring(err)
@@ -118,25 +121,45 @@ end
 function PicoSerial.isHidAlive()
   if not PicoSerial.handle then return false end
 
-  local sendOk = pcall(function()
-    PicoSerial.handle:write(string.char(0x01))  -- bit0 = LEFT
-    PicoSerial.handle:flush()
-  end)
-  if not sendOk then return false end
+  local fg = getForegroundWindow and getForegroundWindow() or 0
+  local gameHwnd = findWindow and (findWindow("Supreme", nil) or 0) or 0
+  picoLog(string.format("isHidAlive: begin COM%s fg=%s game=%s focused=%s",
+    tostring(PicoSerial.comPort), tostring(fg), tostring(gameHwnd), tostring(fg == gameHwnd)))
 
-  sleep(150)
+  local attempts = 3
+  local gaksLast = 0
+  for i = 1, attempts do
+    local sendOk = pcall(function()
+      PicoSerial.handle:write(string.char(0x01))  -- bit0 = LEFT
+      PicoSerial.handle:flush()
+    end)
+    if not sendOk then
+      picoLog("isHidAlive: send failed")
+      return false
+    end
 
-  local gaks = executeCodeEx(0, nil, getAddress("GetAsyncKeyState"), 0x25)
-  local hidAlive = (gaks ~= nil and gaks ~= 0)
+    sleep(150 + (i - 1) * 50)
+    local gaksL = executeCodeEx(0, nil, getAddress("GetAsyncKeyState"), 0x25) or 0
+    local gaksR = executeCodeEx(0, nil, getAddress("GetAsyncKeyState"), 0x27) or 0
+    local gaksU = executeCodeEx(0, nil, getAddress("GetAsyncKeyState"), 0x26) or 0
+    local gaksD = executeCodeEx(0, nil, getAddress("GetAsyncKeyState"), 0x28) or 0
+    gaksLast = gaksL
 
-  pcall(function()
-    PicoSerial.handle:write(string.char(0x00))
-    PicoSerial.handle:flush()
-  end)
-  sleep(50)
+    pcall(function()
+      PicoSerial.handle:write(string.char(0x00))
+      PicoSerial.handle:flush()
+    end)
+    sleep(60)
 
-  picoLog(string.format("isHidAlive: GAKS_LEFT=0x%X alive=%s", gaks or 0, tostring(hidAlive)))
-  return hidAlive
+    local hidAlive = (gaksL ~= 0)
+    picoLog(string.format("isHidAlive[%d/%d]: L=0x%X R=0x%X U=0x%X D=0x%X alive=%s",
+      i, attempts, gaksL, gaksR, gaksU, gaksD, tostring(hidAlive)))
+    if hidAlive then
+      return true
+    end
+  end
+  picoLog(string.format("isHidAlive: final failure GAKS_LEFT=0x%X", gaksLast))
+  return false
 end
 
 -- Reopen a stale COM handle.
@@ -157,8 +180,10 @@ function PicoSerial.ensureAlive()
     return true
   end
 
-  picoLog("ensureAlive: reopen failed, trying hardReset")
-  return PicoSerial.hardReset()
+  -- Do NOT auto-hardReset here. In practice it often leaves HID dead
+  -- even when COM re-enumerates, requiring a physical replug anyway.
+  picoLog("ensureAlive: reopen failed; physical replug required")
+  return false
 end
 
 -- Hardware reset: sends 0xFE to Pico, causing microcontroller.reset().

@@ -1,0 +1,14 @@
+[2026-03-07 20:02:31 cpu=83456.824] REC cache forced: count=422 start=257
+[2026-03-07 20:02:31 cpu=83456.824] REC cache already loaded (forced): count=422 start=257
+[2026-03-07 20:02:31 cpu=83456.824] === PHASE 1: BASELINE (no input) ===
+[2026-03-07 20:02:31 cpu=83456.879] sendF5() frameBefore=-1
+[2026-03-07 20:02:31 cpu=83456.879] focusGame() fg=17960284 game=8325376
+[2026-03-07 20:02:31 cpu=83457.256]   sendF5 attempt 1: sent soft WM F5 (frame=-1)
+[2026-03-07 20:02:33 cpu=83459.267]   sendF5 attempt 1: frameAfter=-1
+[2026-03-07 20:02:36 cpu=83462.519] focusGame() fg=8325376 game=8325376
+[2026-03-07 20:02:37 cpu=83462.741]   sendF5 attempt 2: sent soft WM F5 (frame=-1)
+[2026-03-07 20:02:39 cpu=83464.752]   sendF5 attempt 2: frameAfter=-1
+[2026-03-07 20:02:42 cpu=83468.002] focusGame() fg=8325376 game=8325376
+[2026-03-07 20:02:42 cpu=83468.224]   sendF5 attempt 3: sent soft WM F5 (frame=-1)
+[2026-03-07 20:02:44 cpu=83470.234]   sendF5 attempt 3: frameAfter=-1
+[2026-03-07 20:02:47 cpu=83473.491] CLEANUP: ERROR BASELINE F5: F5 did not restart (frame=-1 after 3 attempts, was -1)

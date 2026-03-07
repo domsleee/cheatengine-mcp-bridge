@@ -1,0 +1,2 @@
+case_name,pattern,cache_path,live_driftX,live_driftZ,live_zero,live_reason,replay_driftX,replay_driftZ,replay_zero,replay_reason,replay_passes,replay_runs,leftRep,rightRep,leftDnUpSame,rightDnUpSame,leftSpan,rightSpan,seqNonZeroCount
+"LRLRL_phase5","LRLRL","C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_phase5.txt","0.018799","0.181327820","false","base_sync_wm_shift2","0.018799","0.181327820","false","base_sync_wm_shift2","0","1","1","6","0","1","50","58","1"

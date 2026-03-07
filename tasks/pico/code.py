@@ -11,9 +11,9 @@ from adafruit_hid.keyboard import Keyboard
 from adafruit_hid.keycode import Keycode
 
 kbd = Keyboard(usb_hid.devices)
-# Prefer data port (binary-safe), fall back to console if boot.py
-# hasn't been applied yet (needs hard power cycle).
-serial = usb_cdc.data if usb_cdc.data else usb_cdc.console
+# Use DATA port only (binary-safe). Never consume commands from console CDC:
+# bytes like 0x03 can be interpreted as Ctrl-C on console and kill code.py.
+serial = usb_cdc.data
 
 # TAS input log bitmask -> HID keycode
 BIT_TO_KEY = [
@@ -31,32 +31,41 @@ last_rx_time = time.monotonic()
 TIMEOUT_S = 0.5  # release all if no command in 500ms
 
 while True:
-    if serial and serial.in_waiting > 0:
-        data = serial.read(serial.in_waiting)
-        # only process the last byte (most recent command)
-        cmd = data[-1]
-        last_rx_time = time.monotonic()
+    try:
+        if serial and serial.in_waiting > 0:
+            data = serial.read(serial.in_waiting)
+            if not data:
+                continue
 
-        if cmd == 0xFE:
-            # Hardware reset: full USB re-enumeration (equivalent to replug)
-            kbd.release_all()
-            microcontroller.reset()
-            # never reached
+            # only process the last byte (most recent command)
+            cmd = data[-1]
+            last_rx_time = time.monotonic()
 
-        if cmd == 0xFF:
-            kbd.release_all()
-            current_mask = 0
-            continue
+            if cmd == 0xFE:
+                # Hardware reset: full USB re-enumeration (equivalent to replug)
+                kbd.release_all()
+                microcontroller.reset()
+                # never reached
 
-        changed = current_mask ^ cmd
-        for i in range(7):
-            bit = 1 << i
-            if changed & bit:
-                if cmd & bit:
-                    kbd.press(BIT_TO_KEY[i])
-                else:
-                    kbd.release(BIT_TO_KEY[i])
-        current_mask = cmd
+            if cmd == 0xFF:
+                kbd.release_all()
+                current_mask = 0
+                continue
+
+            changed = current_mask ^ cmd
+            for i in range(7):
+                bit = 1 << i
+                if changed & bit:
+                    if cmd & bit:
+                        kbd.press(BIT_TO_KEY[i])
+                    else:
+                        kbd.release(BIT_TO_KEY[i])
+            current_mask = cmd
+    except Exception:
+        # Keep HID alive even if a transient serial/USB error occurs.
+        kbd.release_all()
+        current_mask = 0
+        time.sleep(0.05)
 
     # safety timeout
     if current_mask != 0 and (time.monotonic() - last_rx_time) > TIMEOUT_S:

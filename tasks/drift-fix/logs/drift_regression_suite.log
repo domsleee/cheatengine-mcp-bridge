@@ -1,0 +1,34 @@
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl.txt
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl.txt
+CASE_DONE LRLRL live(0.109863,0.069671631,false) replay(0/1 zero,base_sync_wm_shift2,0.109863,0.069671631) profile[L=1 R=4 Ldu=0 Rdu=1 span=49/55 seqNZ=1]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_phase cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_phase.txt
+CASE_DONE LRLRL_phase live(0.000000,0.000000000,true) replay(0/1 zero,base_sync_wm_shift2_lu1,0.163147,0.198158264) profile[L=5 R=4 Ldu=0 Rdu=0 span=55/48 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_stage cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_stage.txt
+CASE_DONE LRLRL_stage live(0.112305,0.020118713,false) replay(0/1 zero,base_sync_wm_shift2_lu1,0.489014,0.099349976) profile[L=3 R=4 Ldu=0 Rdu=0 span=60/57 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_ret cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_ret.txt
+CASE_DONE LRLRL_ret live(0.069702,0.019981384,false) replay(0/1 zero,base_sync_wm_shift2,0.069702,0.019981384) profile[L=4 R=1 Ldu=0 Rdu=1 span=53/48 seqNZ=1]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_upret cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_upret.txt
+CASE_DONE LRLRL_upret live(0.160583,0.159950256,false) replay(0/1 zero,base_sync_wm_shift2,0.159790,0.159950256) profile[L=3 R=5 Ldu=0 Rdu=1 span=51/62 seqNZ=1]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_retprobe cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_retprobe.txt
+CASE_DONE LRLRL_retprobe live(0.058655,0.153472900,false) replay(0/1 zero,base_sync_wm_shift2,0.058655,0.153472900) profile[L=6 R=5 Ldu=2 Rdu=0 span=56/63 seqNZ=2]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_retprobe2 cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_retprobe2.txt
+CASE_DONE LRLRL_retprobe2 live(0.138611,0.083702087,false) replay(0/1 zero,base_sync_wm_shift2,0.138611,0.083702087) profile[L=6 R=3 Ldu=0 Rdu=1 span=58/53 seqNZ=1]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
+CASE_START name=LRLRL_phase5 cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_phase5.txt
+CASE_DONE LRLRL_phase5 live(0.018799,0.181327820,false) replay(0/1 zero,base_sync_wm_shift2,0.018799,0.181327820) profile[L=1 R=6 Ldu=0 Rdu=1 span=50/58 seqNZ=1]
+REGRESSION_DONE

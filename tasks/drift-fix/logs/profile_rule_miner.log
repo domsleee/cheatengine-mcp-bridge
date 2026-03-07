@@ -1,0 +1,10 @@
+LIVE 1: driftX=0.025146 driftZ=0.028244019 pass=false REC_EVENT_PROFILE: leftRepeatBeforeUp=2 rightRepeatBeforeUp=1 leftSameOffDupDown=0 rightSameOffDupDown=0 VERDICT: steering=PASS replay_steered=PASS zero_drift=FAIL
+CAND run=1 name=base driftX=0.025146 driftZ=0.028244019 pass=false score=0.028244019
+CAND run=1 name=ld1 driftX=0.000000 driftZ=0.000000000 pass=true score=0.000000000
+CAND run=1 name=split1 driftX=0.033813 driftZ=0.033855438 pass=false score=0.033855438
+CAND run=1 name=ld1split driftX=0.008118 driftZ=0.006099701 pass=false score=0.008118000
+CAND run=1 name=ldShift1 driftX=0.000000 driftZ=0.000000000 pass=true score=0.000000000
+CAND run=1 name=ldShift1_split1 driftX=0.008118 driftZ=0.006099701 pass=false score=0.008118000
+BEST run=1 profile="REC_EVENT_PROFILE: leftRepeatBeforeUp=2 rightRepeatBeforeUp=1 leftSameOffDupDown=0 rightSameOffDupDown=0" winner=ld1 pass=true score=0.000000000
+PROFILE_WIN_COUNTS:
+  REC_EVENT_PROFILE: leftRepeatBeforeUp=2 rightRepeatBeforeUp=1 leftSameOffDupDown=0 rightSameOffDupDown=0 | ld1=1
