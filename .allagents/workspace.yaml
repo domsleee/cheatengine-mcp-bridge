@@ -1,0 +1,9 @@
+repositories: []
+plugins:
+  - .
+clients:
+  - codex
+  - copilot
+  - claude
+enabledSkills:
+  - cheatengine-mcp-bridge:revive-supreme

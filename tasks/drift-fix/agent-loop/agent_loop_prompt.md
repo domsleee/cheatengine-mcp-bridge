@@ -1,6 +1,6 @@
 # Drift Fix Agent Loop
 
-You are running one bounded autonomous iteration on the Supreme Snowboarding drift-fix task.
+You are running one autonomous iteration on the Supreme Snowboarding drift-fix task.
 
 Primary goal:
 - achieve zero latency in a deterministic way, without banned workarounds

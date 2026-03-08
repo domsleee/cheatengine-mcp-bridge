@@ -73,7 +73,7 @@ Each render frame, the game executes in this order:
 If the game crashes, CE disconnects, or things get into a bad state, run:
 
 ```
-nu skills/revive-supreme.nu
+nu skills/revive-supreme/scripts/revive-supreme.nu
 ```
 
 This launches the game, restarts CE with auto-attach, and reconnects the MCP bridge. After revive, you must reinstall caves and re-apply the `__ftol` patch (revive gives you a fresh process).

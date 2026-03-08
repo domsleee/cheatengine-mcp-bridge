@@ -72,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26030420
+local TAS_CAVE_VERSION = 0x26030703
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -406,34 +406,17 @@ local setForegroundAddr = getAddress("user32.SetForegroundWindow") or 0
 local keybdEventAddr = getAddress("user32.keybd_event") or 0
 
 local function focusGame()
-  -- Focus the game window via PowerShell with Alt-key trick.
+  -- Focus the game window via the shared PowerShell helper.
   -- Required before Pico HID keys can reach the game's DirectInput.
   if not hwnd or hwnd == 0 then return false end
   local gamePID = getOpenedProcessID()
   local psPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
-  local f = io.open(psPath, "w")
-  if not f then return false end
-  f:write(string.format([[
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class WF {
-    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-}
-"@
-[WF]::AllowSetForegroundWindow(%d)
-[WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-[WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 50
-[WF]::SetForegroundWindow([IntPtr]%d)
-Start-Sleep -Milliseconds 200
-[WF]::SetForegroundWindow([IntPtr]%d)
-]], gamePID, hwnd, hwnd))
-  f:close()
+  local args = string.format(
+    '-NoProfile -ExecutionPolicy Bypass -File "%s" -Hwnd %s -TargetPid %s -Retries 6 -SettleMs 200',
+    psPath, tostring(hwnd), tostring(gamePID or 0)
+  )
   shellExecute("powershell.exe",
-    '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
+    args,
     nil, 0)
   -- Wait for PowerShell to actually focus the game
   for i = 1, 8 do
@@ -539,8 +522,10 @@ local function bitmaskToString(mask)
 end
 
 -- ============================================================================
--- STEP 4: Build UI
+-- STEP 4: Build UI  (skipped when TAS_HEADLESS is true)
 -- ============================================================================
+
+if not TAS_HEADLESS then
 
 local tasClosing = false
 
@@ -1330,5 +1315,7 @@ pcall(function()
   f.bringToFront()
   f.setFocus()
 end)
+
+end -- if not TAS_HEADLESS
 -- print(string.format("TAS UI ready. hwnd=0x%X tasState=0x%X tasCoords=0x%X",
 --   hwnd, tasState, tasCoords))

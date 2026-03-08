@@ -34,25 +34,11 @@ local pid = getOpenedProcessID()
 
 local function focusGame()
   local ps = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
-  local f = io.open(ps, "w")
-  f:write(string.format([[
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public class WF {
-  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte vk,byte s,uint f,UIntPtr e);
-}
-"@
-[WF]::AllowSetForegroundWindow(%d)
-[WF]::keybd_event(0x12,0,0,[UIntPtr]::Zero)
-[WF]::keybd_event(0x12,0,2,[UIntPtr]::Zero)
-Start-Sleep -Milliseconds 50
-[WF]::SetForegroundWindow([IntPtr]%d)
-Start-Sleep -Milliseconds 200
-[WF]::SetForegroundWindow([IntPtr]%d)
-]], pid, hwnd, hwnd)); f:close()
-  shellExecute("powershell.exe", '-NoProfile -ExecutionPolicy Bypass -File "' .. ps .. '"', nil, 0)
+  local args = string.format(
+    '-NoProfile -ExecutionPolicy Bypass -File "%s" -Hwnd %s -TargetPid %s -Retries 6 -SettleMs 200',
+    ps, tostring(hwnd), tostring(pid or 0)
+  )
+  shellExecute("powershell.exe", args, nil, 0)
   for i = 1, 8 do sleep(500); if isGameAlive(1000) then return true end end
   return false
 end

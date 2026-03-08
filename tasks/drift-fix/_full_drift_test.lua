@@ -176,7 +176,7 @@ local BASELINE_REC_TIMEOUT_MS = rawget(_G, "FT_BASELINE_REC_TIMEOUT_MS") or 1200
 local REC_PREROLL_TIMEOUT_MS = rawget(_G, "FT_REC_PREROLL_TIMEOUT_MS") or 30000
 local REC_TIMEOUT_MS = rawget(_G, "FT_REC_TIMEOUT_MS") or 120000
 local PLAY_TIMEOUT_MS = rawget(_G, "FT_PLAY_TIMEOUT_MS") or 120000
-local REQUIRED_TAS_CAVE_VERSION = 0x26030420
+local REQUIRED_TAS_CAVE_VERSION = 0x26030703
 local STRICT_FOCUS_GATE = rawget(_G, "FT_STRICT_FOCUS_GATE")
 if STRICT_FOCUS_GATE == nil then STRICT_FOCUS_GATE = false end
 local USE_REC_CACHE_ON_HID_FAIL = rawget(_G, "FT_USE_REC_CACHE_ON_HID_FAIL")
@@ -623,36 +623,14 @@ end
 
 local function focusGame()
   log(string.format("focusGame() fg=%d game=%d", getForegroundWindow() or 0, gameHwnd))
+  if not gameHwnd or gameHwnd == 0 then return false end
   local psPath = PATHS.focusScript
-  local f = io.open(psPath, "w")
-  f:write(string.format([[
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class WF {
-    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
-    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int nCmdShow);
-    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-}
-"@
-[WF]::AllowSetForegroundWindow(%d)
-[WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-[WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 50
-[void][WF]::ShowWindowAsync([IntPtr]%d, 9)
-[void][WF]::BringWindowToTop([IntPtr]%d)
-[void][WF]::SetWindowPos([IntPtr]%d, [IntPtr](-1), 0,0,0,0, 0x0001 -bor 0x0002 -bor 0x0004 -bor 0x0010)
-[void][WF]::SetWindowPos([IntPtr]%d, [IntPtr](-2), 0,0,0,0, 0x0001 -bor 0x0002 -bor 0x0004 -bor 0x0010)
-[void][WF]::SetForegroundWindow([IntPtr]%d)
-Start-Sleep -Milliseconds 500
-[void][WF]::SetForegroundWindow([IntPtr]%d)
-]], _gamePID, gameHwnd, gameHwnd, gameHwnd, gameHwnd, gameHwnd, gameHwnd))
-  f:close()
+  local args = string.format(
+    '-NoProfile -ExecutionPolicy Bypass -File "%s" -Hwnd %s -TargetPid %s -Retries 6 -SettleMs 150',
+    psPath, tostring(gameHwnd), tostring(_gamePID or 0)
+  )
   shellExecute("powershell.exe",
-    '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
+    args,
     nil, 0)
   for i = 1, 8 do
     sleep(150)
@@ -689,6 +667,49 @@ local function sendF5()
     return true
   end
 
+  -- keybd_event F5 via PowerShell (works even with caves installed)
+  local function sendF5Keybd()
+    if not gameHwnd or gameHwnd == 0 then return false end
+    local psPath = os.tmpname() .. ".ps1"
+    local f = io.open(psPath, "w")
+    if not f then return false end
+    f:write(string.format([[
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public class F5K {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
+}
+$h = [IntPtr]%d
+$pid = 0
+$tid = [F5K]::GetWindowThreadProcessId($h, [ref]$pid)
+$ct = [F5K]::GetCurrentThreadId()
+[F5K]::AllowSetForegroundWindow(-1)
+[F5K]::AttachThreadInput($ct, $tid, $true)
+[F5K]::BringWindowToTop($h)
+[F5K]::SetForegroundWindow($h)
+[F5K]::AttachThreadInput($ct, $tid, $false)
+Start-Sleep -Milliseconds 200
+$scan = [byte][F5K]::MapVirtualKey(0x74, 0)
+[F5K]::keybd_event(0x74, $scan, 0, [UIntPtr]::Zero)
+Start-Sleep -Milliseconds 100
+[F5K]::keybd_event(0x74, $scan, 2, [UIntPtr]::Zero)
+]], gameHwnd))
+    f:close()
+    shellExecute("powershell.exe",
+      '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
+      nil, 0)
+    return true
+  end
+
   for attempt = 1, 3 do
     focusGame()
     local sent = false
@@ -701,18 +722,21 @@ local function sendF5()
         log(string.format("  sendF5 attempt %d: Pico unavailable in forced mode", attempt))
       end
     else
-      -- Prefer software WM F5 first (works even when Pico HID is flaky).
-      sent = sendF5Soft()
+      -- Prefer keybd_event F5 (works with caves installed, unlike PostMessage).
+      sent = sendF5Keybd()
       if sent then
-        log(string.format("  sendF5 attempt %d: sent soft WM F5 (frame=%d)", attempt, getFrame()))
+        log(string.format("  sendF5 attempt %d: sent keybd_event F5 (frame=%d)", attempt, getFrame()))
       else
-        -- Fallback to Pico F5 if software path is unavailable.
-        if pico.ensureAlive() then
+        -- Fallback to PostMessage F5.
+        sent = sendF5Soft()
+        if sent then
+          log(string.format("  sendF5 attempt %d: sent soft WM F5 (frame=%d)", attempt, getFrame()))
+        elseif pico.ensureAlive() then
           log(string.format("  sendF5 attempt %d: sending Pico F5 fallback (frame=%d)", attempt, getFrame()))
           pico.sendF5()
           sent = true
         else
-          log(string.format("  sendF5 attempt %d: both soft and Pico paths unavailable", attempt))
+          log(string.format("  sendF5 attempt %d: all F5 paths unavailable", attempt))
         end
       end
     end
@@ -902,15 +926,12 @@ local function clearGameInputState()
       writeBytes(kb + i, 0)
     end
   end
-  writeInteger(sg + 0xC4, 0) -- LEFT action_state
-  writeInteger(sg + 0xC8, 0) -- UP action_state
-  writeInteger(sg + 0xCC, 0) -- RIGHT action_state
-  writeInteger(sg + 0xD0, 0) -- DOWN action_state
-  -- Deterministic scrub: clear nearby internal per-key byte-state window.
-  for i = 0x440, 0x45F do
-    writeBytes(sg + i, 0)
-  end
-  return true, string.format("sg=0x%X kb=0x%X", sg, kb)
+  -- NOTE: Do NOT clear action_state/effective bytes on diObj here.
+  -- Testing showed that clearing diObj+C4..D0/440..45F makes drift WORSE
+  -- (0.141 vs 0.108 without clearing), likely because it creates different
+  -- initial conditions for PLAY vs REC (F5 handles its own reset).
+  -- Only the DI keyboard buffer (kb) needs clearing above.
+  return true, string.format("sg=0x%X kb=0x%X diObj=0x%X", sg, kb, diObj)
 end
 
 local function waitForPlayPos(target, timeout_ms)
@@ -2154,7 +2175,8 @@ playEventCfg = {
   applyRecCtlState = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_REC_CTL_STATE")) or 0,
   applyRecRawLRState = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_REC_RAW_LR")) or 0,
   useRecMsgArgs = tonumber(rawget(_G, "FT_PLAY_EVENT_USE_REC_MSG_ARGS")) or 0,
-  halfShift = tonumber(rawget(_G, "FT_PLAY_EVENT_HALF_SHIFT")) or 0
+  halfShift = tonumber(rawget(_G, "FT_PLAY_EVENT_HALF_SHIFT")) or 0,
+  applyMaskDiOnly = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_MASK_DI_ONLY")) or 0
 }
 if playEventCfg.seqOff == nil then
   local rebuildSrc = tonumber(rawget(_G, "FT_PLAY_EVENT_REBUILD_SOURCE")) or 0
@@ -2489,6 +2511,7 @@ writeInteger(tasAddr + 0x5C0, playEventCfg.applyRecState)
 writeInteger(tasAddr + 0x5C4, playEventCfg.applyRecCtlState)
 writeInteger(tasAddr + 0x5C8, playEventCfg.applyRecRawLRState)
 writeInteger(tasAddr + 0x5D8, playEventCfg.useRecMsgArgs)
+writeInteger(tasAddr + 0x5EC, playEventCfg.applyMaskDiOnly)
 writeInteger(tasAddr + 0x5C, PLAY_INPUT_SOURCE)
 writeInteger(tasAddr + 0x68, 0)   -- play_event_pos reset each PLAY attempt
 writeInteger(tasAddr + 0x78, 0)   -- play_event_miss_count reset
@@ -2656,7 +2679,7 @@ results[#results+1] = string.format("PLAY: driftZ=%.9f driftX=%.6f firstDrift=%d
 results[#results+1] = string.format("PLAY_VS_BASE: maxDeltaX=%.3f REPLAY_STEERED=%s",
   maxPlayVsBaseX, maxPlayVsBaseX > 1.0 and "YES" or "NO")
 results[#results+1] = string.format(
-  "CONFIG: rec(mode=%d source=%d) play(mode=%d source=%d self_capture=%s selfFromInput=%s recFirstMove=%d recFirstInputMove=%d recStart=%d startDelta=%d selfMoveDelta=%d lookAhead=%d edgeShift=%d edgeShiftCount=%d evDelay[Ld=%d Lu=%d Rd=%d Ru=%d altLd=%d split=%d seqOff=%d ignRed=%d forceDir=%d applyMask=%d applyRec=%d applyRecCtl=%d applyRecRawLR=%d useRecArgs=%d halfShift=%d noEvDispatch=%s] rebuildSrc=%d steerEnabled=%s steerHoldMs=%d steerGapMs=%d neutralWaitMs=%d)",
+  "CONFIG: rec(mode=%d source=%d) play(mode=%d source=%d self_capture=%s selfFromInput=%s recFirstMove=%d recFirstInputMove=%d recStart=%d startDelta=%d selfMoveDelta=%d lookAhead=%d edgeShift=%d edgeShiftCount=%d evDelay[Ld=%d Lu=%d Rd=%d Ru=%d altLd=%d split=%d seqOff=%d ignRed=%d forceDir=%d applyMask=%d applyMaskDiOnly=%d applyRec=%d applyRecCtl=%d applyRecRawLR=%d useRecArgs=%d halfShift=%d noEvDispatch=%s] rebuildSrc=%d steerEnabled=%s steerHoldMs=%d steerGapMs=%d neutralWaitMs=%d)",
   REC_INJECT_MODE, REC_INPUT_SOURCE, PLAY_INJECT_MODE, PLAY_INPUT_SOURCE,
   tostring(PLAY_USE_SELF_CAPTURE), tostring(SELF_CAPTURE_FROM_INPUT), recFirstMove, recFirstInputMove, recStartFrame, PLAY_START_DELTA, SELF_CAPTURE_MOVE_DELTA, PLAY_LOOKAHEAD, PLAY_EDGE_SHIFT, PLAY_EDGE_SHIFT_COUNT,
   playEventCfg.ld,
@@ -2669,6 +2692,7 @@ results[#results+1] = string.format(
   playEventCfg.ignoreRedundant,
   playEventCfg.forceDirect,
   playEventCfg.applyMask,
+  playEventCfg.applyMaskDiOnly,
   playEventCfg.applyRecState,
   playEventCfg.applyRecCtlState,
   playEventCfg.applyRecRawLRState,
@@ -3278,6 +3302,8 @@ if firstDrift >= 0 then
     end
     if recEventCount > 256 then recEventCount = 256 end
     local events = {}
+    local recLoopNonZero = 0
+    local recLoopSamples = {}
     local function ru16(addr0)
       local v = readSmallInteger(addr0) or 0
       if v < 0 then v = v + 65536 end
@@ -3311,9 +3337,23 @@ if firstDrift >= 0 then
         local b = readBytes(_G.__ftRecEventLoopSeqLog + i, 1, true)
         loopSeq = ((b and b[1]) or 0)
       end
+      if loopSeq > 0 then
+        recLoopNonZero = recLoopNonZero + 1
+        if #recLoopSamples < 8 then
+          recLoopSamples[#recLoopSamples + 1] = string.format(
+            "i=%d off=%d seq=%d loop=%d bit=0x%02X down=%d",
+            i, off, seq, loopSeq, bit, down
+          )
+        end
+      end
       events[#events + 1] = {off=off, seq=seq, phase=phase, bit=bit, down=down, vk=vk, kind=kind, lparam=lparam, ret=ret, arg10=arg10, arg14=arg14, loopSeq=loopSeq}
     end
     results[#results+1] = string.format("REC_EVENT_LOG: count=%d", #events)
+    results[#results+1] = string.format(
+      "REC_EVENT_LOOP_SUMMARY: nonZero=%d sample=%s",
+      recLoopNonZero,
+      (#recLoopSamples > 0) and table.concat(recLoopSamples, " | ") or "none"
+    )
     local lim = math.min(#events, 24)
     for i = 1, lim do
       local e = events[i]
@@ -3355,6 +3395,24 @@ if firstDrift >= 0 then
     end
 
     if (PLAY_INPUT_SOURCE == 2 or PLAY_INPUT_SOURCE == 9) and _G.__ftPlayEventOffLog and _G.__ftPlayEventOffLog ~= 0 then
+      local function readU8Log(baseAddr, idx)
+        if not baseAddr or baseAddr == 0 then return 0 end
+        local b = readBytes(baseAddr + idx, 1, true)
+        return ((b and b[1]) or 0)
+      end
+      local function readU32Log(baseAddr, idx)
+        if not baseAddr or baseAddr == 0 then return 0 end
+        return readInteger(baseAddr + idx * 4) or 0
+      end
+      local function readPlayOff(idx)
+        local por = readSmallInteger(_G.__ftPlayEventOffLog + idx * 2)
+        if por ~= nil and por ~= -1 and por ~= 65535 then
+          if por < 0 then por = por + 65536 end
+          return por
+        end
+        return -1
+      end
+
       local shown = recEventCount
       if shown > 16 then shown = 16 end
       local logged = 0
@@ -3365,66 +3423,22 @@ if firstDrift >= 0 then
         local ro = ru16(tasAddr + 0xA000 + i * 16 + 0)
         local rs = ru16(tasAddr + 0xA000 + i * 16 + 2)
         local rc = ru16(tasAddr + 0xA000 + i * 16 + 4)
-        local por = readSmallInteger(_G.__ftPlayEventOffLog + i * 2)
-        local po = -1
-        if por ~= nil then
-          if por ~= -1 and por ~= 65535 then
-            po = por
-            if po < 0 then po = po + 65536 end
-          end
-        end
-        local pf = 0
-        if _G.__ftPlayEventFrameLog and _G.__ftPlayEventFrameLog ~= 0 then
-          pf = readInteger(_G.__ftPlayEventFrameLog + i * 4) or 0
-        end
-      local pc = 0
-      if _G.__ftPlayEventCycleLog and _G.__ftPlayEventCycleLog ~= 0 then
-        local b = readBytes(_G.__ftPlayEventCycleLog + i, 1, true)
-        pc = ((b and b[1]) or 0)
-      end
-        local pls = 0
-        if _G.__ftPlayEventLoopSeqLog and _G.__ftPlayEventLoopSeqLog ~= 0 then
-          local b = readBytes(_G.__ftPlayEventLoopSeqLog + i, 1, true)
-          pls = ((b and b[1]) or 0)
-        end
-        local psrc = 0
-        if _G.__ftPlayEventSrcLog and _G.__ftPlayEventSrcLog ~= 0 then
-          local b = readBytes(_G.__ftPlayEventSrcLog + i, 1, true)
-          psrc = ((b and b[1]) or 0)
-        end
-        local pmode = 0
-        if _G.__ftPlayEventModeLog and _G.__ftPlayEventModeLog ~= 0 then
-          local b = readBytes(_G.__ftPlayEventModeLog + i, 1, true)
-          pmode = ((b and b[1]) or 0)
-        end
-      local dp = 0
-      if _G.__ftPlayEventDispLog and _G.__ftPlayEventDispLog ~= 0 then
-        local b = readBytes(_G.__ftPlayEventDispLog + i, 1, true)
-        dp = ((b and b[1]) or 0)
-      end
-      local gNeed = 0
-      if _G.__ftPlayEventGateNeedLoopLog and _G.__ftPlayEventGateNeedLoopLog ~= 0 then
-        local b = readBytes(_G.__ftPlayEventGateNeedLoopLog + i, 1, true)
-        gNeed = ((b and b[1]) or 0)
-      end
-      local gHave = 0
-      if _G.__ftPlayEventGateHaveLoopLog and _G.__ftPlayEventGateHaveLoopLog ~= 0 then
-        local b = readBytes(_G.__ftPlayEventGateHaveLoopLog + i, 1, true)
-        gHave = ((b and b[1]) or 0)
-      end
-      local gSeen = 0
-      if _G.__ftPlayEventGateSeenLog and _G.__ftPlayEventGateSeenLog ~= 0 then
-        gSeen = readInteger(_G.__ftPlayEventGateSeenLog + i * 4) or 0
-      end
-      local gSkip = 0
-      if _G.__ftPlayEventGateSkipLog and _G.__ftPlayEventGateSkipLog ~= 0 then
-        gSkip = readInteger(_G.__ftPlayEventGateSkipLog + i * 4) or 0
-      end
-      local dStr = "n/a"
-      if po >= 0 then
-        local d = po - ro
-        sumD = sumD + d
-        logged = logged + 1
+        local po = readPlayOff(i)
+        local pf = readU32Log(_G.__ftPlayEventFrameLog, i)
+        local pc = readU8Log(_G.__ftPlayEventCycleLog, i)
+        local pls = readU8Log(_G.__ftPlayEventLoopSeqLog, i)
+        local psrc = readU8Log(_G.__ftPlayEventSrcLog, i)
+        local pmode = readU8Log(_G.__ftPlayEventModeLog, i)
+        local dp = readU8Log(_G.__ftPlayEventDispLog, i)
+        local gNeed = readU8Log(_G.__ftPlayEventGateNeedLoopLog, i)
+        local gHave = readU8Log(_G.__ftPlayEventGateHaveLoopLog, i)
+        local gSeen = readU32Log(_G.__ftPlayEventGateSeenLog, i)
+        local gSkip = readU32Log(_G.__ftPlayEventGateSkipLog, i)
+        local dStr = "n/a"
+        if po >= 0 then
+          local d = po - ro
+          sumD = sumD + d
+          logged = logged + 1
           local ad = math.abs(d)
           if ad > maxAbs then maxAbs = ad end
           dStr = string.format("%+d", d)
@@ -3441,6 +3455,52 @@ if firstDrift >= 0 then
         (logged > 0) and string.format("%+.3f", sumD / logged) or "n/a",
         maxAbs
       )
+
+      local needNonZero = 0
+      local matchedNeed = 0
+      local dispatchedNeed = 0
+      local blockedNeed = 0
+      local missingNeed = 0
+      local gateSeenTotal = 0
+      local gateSkipTotal = 0
+      local maxGateSkip = 0
+      local loopDetails = {}
+      for i = 0, recEventCount - 1 do
+        local recEv = events[i + 1]
+        local recLoop = recEv and (recEv.loopSeq or 0) or 0
+        if recLoop > 0 then
+          needNonZero = needNonZero + 1
+          local playLoop = readU8Log(_G.__ftPlayEventLoopSeqLog, i)
+          local disp = readU8Log(_G.__ftPlayEventDispLog, i)
+          local gSeen = readU32Log(_G.__ftPlayEventGateSeenLog, i)
+          local gSkip = readU32Log(_G.__ftPlayEventGateSkipLog, i)
+          gateSeenTotal = gateSeenTotal + gSeen
+          gateSkipTotal = gateSkipTotal + gSkip
+          if gSkip > 0 then blockedNeed = blockedNeed + 1 end
+          if gSkip > maxGateSkip then maxGateSkip = gSkip end
+          if disp ~= 0 then dispatchedNeed = dispatchedNeed + 1 end
+          if playLoop >= recLoop then
+            matchedNeed = matchedNeed + 1
+          else
+            missingNeed = missingNeed + 1
+          end
+          if #loopDetails < 12 and (playLoop < recLoop or gSkip > 0) then
+            local ro = ru16(tasAddr + 0xA000 + i * 16 + 0)
+            local po = readPlayOff(i)
+            loopDetails[#loopDetails + 1] = string.format(
+              "i=%d off=%d recLoop=%d playLoop=%d playOff=%d gateSeen=%d gateSkip=%d disp=%d",
+              i, ro, recLoop, playLoop, po, gSeen, gSkip, disp
+            )
+          end
+        end
+      end
+      results[#results+1] = string.format(
+        "PLAY_EVENT_LOOP_SUMMARY: needNonZero=%d matched=%d dispatched=%d blocked=%d missing=%d gateSeen=%d gateSkip=%d maxGateSkip=%d",
+        needNonZero, matchedNeed, dispatchedNeed, blockedNeed, missingNeed, gateSeenTotal, gateSkipTotal, maxGateSkip
+      )
+      for i = 1, #loopDetails do
+        results[#results+1] = "PLAY_EVENT_LOOP_DETAIL: " .. loopDetails[i]
+      end
     end
 
     local respShown = math.min(#events, 16)

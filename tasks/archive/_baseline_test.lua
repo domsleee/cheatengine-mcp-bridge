@@ -25,28 +25,13 @@ end
 local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
 pico.open(6)
 
-do
-  local f = io.open("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1", "w")
-  f:write(string.format([[
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class WF {
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-}
-"@
-[WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-[WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 50
-[WF]::SetForegroundWindow([IntPtr]%d)
-]], gameHwnd))
-  f:close()
-end
-
 local function focusGame()
+  local args = string.format(
+    '-NoProfile -ExecutionPolicy Bypass -File "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1" -Hwnd %s -Retries 6 -SettleMs 200',
+    tostring(gameHwnd)
+  )
   shellExecute("powershell.exe",
-    '-NoProfile -ExecutionPolicy Bypass -File "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"',
+    args,
     nil, 0)
   sleep(2000)
 end

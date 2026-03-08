@@ -1,0 +1,6 @@
+.tmp/
+.allagents/sync-state.json
+.codex/
+.claude/skills/
+.github/skills/
+.copilot/

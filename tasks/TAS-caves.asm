@@ -164,6 +164,7 @@
 //   +0x5E0 DWORD rec_event_stage (0=idle, 1=pre-pump, 2=in Handle_OS_Messages, 3=post-pump, 4=Cave2/Cycle)
 //   +0x5E4 DWORD loop_seq_last_replay_frame (internal, Supreme.exe+0x55980 wrapper-call frame)
 //   +0x5E8 DWORD loop_seq_current (internal, wrapper-call ordinal within replay frame)
+//   +0x5EC DWORD play_ev_apply_mask_di_only (0=full applymask writes DI+action+eff, 1=DI keyboard buffer only)
 //   +0xA000 rec_event_log (16 bytes/event:
 //        +0x00 u16 offset
 //        +0x02 u16 dispatchSeq
@@ -214,7 +215,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26030420
+  dd 26030703
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -701,9 +702,9 @@ tddBlock:
   je tddPass                      // Mode 7: let real HID keyboard through
   cmp dword ptr [tasState+30], 8
   je tddPass                      // Mode 8: PostMessage WM flow — let through
-  cmp dword ptr [tasState+30], 10
+  cmp dword ptr [tasState+30], #10
   je tddPass                      // Mode 10: SendMessage WM flow — let through
-  cmp dword ptr [tasState+30], 11
+  cmp dword ptr [tasState+30], #11
   je tddPass                      // Mode 11: wrapper WM flow — let through
   inc dword ptr [tasState+C0]
   ret 000C
@@ -733,9 +734,9 @@ tduBlock:
   je tduPass                      // Mode 7: let real HID keyboard through
   cmp dword ptr [tasState+30], 8
   je tduPass                      // Mode 8: PostMessage WM flow — let through
-  cmp dword ptr [tasState+30], 10
+  cmp dword ptr [tasState+30], #10
   je tduPass                      // Mode 10: SendMessage WM flow — let through
-  cmp dword ptr [tasState+30], 11
+  cmp dword ptr [tasState+30], #11
   je tduPass                      // Mode 11: wrapper WM flow — let through
   inc dword ptr [tasState+C4]
   ret 000C
@@ -1111,9 +1112,9 @@ tr_play_dedup_done2:
 @@:
   cmp dword ptr [tasState+30], 8
   je tr_play_frame_cur              // inject_mode=8: always use input[index]
-  cmp dword ptr [tasState+30], 10
+  cmp dword ptr [tasState+30], #10
   je tr_play_frame_cur              // inject_mode=10: always use input[index]
-  cmp dword ptr [tasState+30], 11
+  cmp dword ptr [tasState+30], #11
   je tr_play_frame_cur              // inject_mode=11: always use input[index]
   cmp dword ptr [tasState+5C], 1
   jae tr_play_frame_cur
@@ -1313,7 +1314,7 @@ tr_play_skip_coords:
   // Route it before generic mode-8 mask posting so recorded event order is kept.
   cmp dword ptr [tasState+5C], 2
   jne @f
-  cmp dword ptr [tasState+30], 12
+  cmp dword ptr [tasState+30], #12
   jne tr_play_event_mode
   cmp dword ptr [tasState+5B4], 0
   je tr_done
@@ -1450,7 +1451,7 @@ tr_play_changed_done:
 tr_play_event_mode:
   cmp dword ptr [tasState+5C], 2
   jne @f
-  cmp dword ptr [tasState+30], 12
+  cmp dword ptr [tasState+30], #12
   jne @f
   cmp dword ptr [tasState+5B4], 0
   je tr_done
@@ -1619,9 +1620,9 @@ tr_play_event_msg_ready:
   mov dword ptr [tasState+80], 1    // allow Cave 1C passthrough for event injection
   cmp dword ptr [tasState+30], 8
   je tr_play_event_postmsg
-  cmp dword ptr [tasState+30], 10
+  cmp dword ptr [tasState+30], #10
   je tr_play_event_sendmsg
-  cmp dword ptr [tasState+30], 11
+  cmp dword ptr [tasState+30], #11
   je tr_play_event_wrapmsg
   cmp dword ptr [tasState+5B0], 0
   jne tr_play_event_direct
@@ -1866,6 +1867,11 @@ tr_play_event_applymask_bits_ready:
   jnz @f
   mov byte ptr [edx+3B], 00
 @@:
+  // DI-only mode: skip action-state and effective-byte writes.
+  // This lets WM event handlers (+3940/+3980) manage those fields
+  // while still providing DI keyboard buffer state for strength parity.
+  cmp dword ptr [tasState+5EC], 0
+  jne tr_play_event_applymask_ret
   test eax, 01
   jz @f
   mov dword ptr [ecx+C4], 1
@@ -5599,7 +5605,7 @@ tlwLoopSeqDone:
   jne tlwInjectDone
   cmp dword ptr [tasState+5C], 2
   jne tlwInjectDone
-  cmp dword ptr [tasState+30], 12
+  cmp dword ptr [tasState+30], #12
   jne tlwInjectDone
   cmp dword ptr [tasState+38], FFFFFFFF
   je tlwInjectDone
@@ -5631,7 +5637,23 @@ tlwEventLoop:
   mov [tasPlayEventGateHaveLoopLog+ecx], dl
   cmp dword ptr [tasState+5E8], ebx
   jae @f
+  // Gate failed: HAVE < NEED.  If this event was already skipped at least once
+  // (WM_NULL post didn't generate the needed ordinal), force-dispatch now.
+  cmp dword ptr [tasPlayEventGateSkipLog+ecx*4], 0
+  jne @f
+  // First-time skip: post a WM_NULL to generate another message-loop iteration.
+  // The loop at Supreme.exe+0x55920 will PeekMessage/GetMessage the WM_NULL,
+  // call ebx (wrapper), and our hook fires again with incremented ordinal.
   inc dword ptr [tasPlayEventGateSkipLog+ecx*4]
+  cmp dword ptr [tasState+14], 0
+  je tlwInjectDone
+  cmp dword ptr [tasState+10], 0
+  je tlwInjectDone
+  push 0                                  // lParam = 0
+  push 0                                  // wParam = 0
+  push 0                                  // uMsg = WM_NULL (0x0000)
+  push dword ptr [tasState+10]            // hWnd
+  call dword ptr [tasState+14]            // PostMessageA
   jmp tlwInjectDone
 @@:
   shl ecx, 4                              // *16 bytes/event

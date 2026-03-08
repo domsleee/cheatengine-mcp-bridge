@@ -59,28 +59,12 @@ local gamePID = getOpenedProcessID()
 
 local function focusGame()
   local psPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
-  local f = io.open(psPath, "w")
-  f:write(string.format([[
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class WF {
-    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-}
-"@
-[WF]::AllowSetForegroundWindow(%d)
-[WF]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-[WF]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 50
-[WF]::SetForegroundWindow([IntPtr]%d)
-Start-Sleep -Milliseconds 500
-[WF]::SetForegroundWindow([IntPtr]%d)
-]], gamePID, gameHwnd, gameHwnd))
-  f:close()
+  local args = string.format(
+    '-NoProfile -ExecutionPolicy Bypass -File "%s" -Hwnd %s -TargetPid %s -Retries 6 -SettleMs 200',
+    psPath, tostring(gameHwnd), tostring(gamePID or 0)
+  )
   shellExecute("powershell.exe",
-    '-NoProfile -ExecutionPolicy Bypass -File "' .. psPath .. '"',
+    args,
     nil, 0)
   for i = 1, 8 do
     sleep(500)
