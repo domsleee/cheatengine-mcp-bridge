@@ -8,17 +8,23 @@ if (-not $FromRevive) {
     exit 1
 }
 
+# Win32 interop — kept minimal; FocusGame / SendKey retained for future use
+# by the drift-test harness (e.g. sendF5Keybd pathway).
 Add-Type @"
     using System;
     using System.Runtime.InteropServices;
     public class Win32 {
-        [DllImport("user32.dll")]
-        public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+        [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+        [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
     }
 "@
 
-$WM_KEYDOWN = 0x0100
-$WM_KEYUP   = 0x0101
 $script_start = [System.Diagnostics.Stopwatch]::StartNew()
 
 $VK = @{
@@ -34,11 +40,24 @@ function Log($msg) {
     Write-Host "${ms}ms | $msg"
 }
 
+function FocusGame($hwnd) {
+    $wpid = [uint32]0
+    $tid = [Win32]::GetWindowThreadProcessId($hwnd, [ref]$wpid)
+    $ct  = [Win32]::GetCurrentThreadId()
+    [Win32]::AllowSetForegroundWindow(-1) | Out-Null
+    [Win32]::AttachThreadInput($ct, $tid, $true) | Out-Null
+    [Win32]::BringWindowToTop($hwnd) | Out-Null
+    [Win32]::SetForegroundWindow($hwnd) | Out-Null
+    [Win32]::AttachThreadInput($ct, $tid, $false) | Out-Null
+    Start-Sleep -Milliseconds 100
+}
+
 function SendKey($hwnd, $vk) {
-    [Win32]::PostMessage($hwnd, $WM_KEYDOWN, [IntPtr]$vk, [IntPtr]::Zero) | Out-Null
-    Start-Sleep -Milliseconds 5
-    [Win32]::PostMessage($hwnd, $WM_KEYUP, [IntPtr]$vk, [IntPtr]::Zero) | Out-Null
-    Start-Sleep -Milliseconds 5
+    $scan = [byte][Win32]::MapVirtualKey([uint32]$vk, 0)
+    [Win32]::keybd_event([byte]$vk, $scan, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 50
+    [Win32]::keybd_event([byte]$vk, $scan, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 50
 }
 
 Log "Killing supreme processes..."
@@ -49,8 +68,8 @@ while (Get-Process -Name "supreme_v1.035","supreme" -ErrorAction SilentlyContinu
 }
 Log "Processes killed."
 
-Log "Launching game..."
-Start-Process "T:\Games\SupremeORIG\Supreme.exe" -WorkingDirectory "T:\Games\SupremeORIG"
+Log "Launching game with -p (instant_play)..."
+Start-Process "T:\Games\SupremeORIG\Supreme.exe" -ArgumentList "-p" -WorkingDirectory "T:\Games\SupremeORIG"
 
 Log "Waiting for game process..."
 $timeout = 30
@@ -90,37 +109,9 @@ if ($hwnd -eq [IntPtr]::Zero) {
 }
 Log "Window handle: $hwnd (took ~$([math]::Round($elapsed,1))s)"
 
-Log "Sleep for 4s"
-Start-Sleep -Seconds 4
-
-Log "Sending Up x7"
-1..10 | ForEach-Object { SendKey $hwnd $VK.UP }
-
-Log "Sending Enter"
-SendKey $hwnd $VK.ENTER
-Start-Sleep -Milliseconds 200
-
-Log "Sending Up x4"
-1..4 | ForEach-Object { SendKey $hwnd $VK.UP }
-
-Log "Sending Down x1"
-SendKey $hwnd $VK.DOWN
-
-Log "Sending Enter"
-SendKey $hwnd $VK.ENTER
-Start-Sleep -Milliseconds 200
-
-Log "Sending Down x10"
-1..7 | ForEach-Object { SendKey $hwnd $VK.DOWN }
-
-Log "Sending Right x10"
-1..7 | ForEach-Object { SendKey $hwnd $VK.RIGHT }
-
-Log "Sending Enter x4"
-1..4 | ForEach-Object {
-    SendKey $hwnd $VK.ENTER
-    Start-Sleep -Milliseconds 200
-}
+# With -p (instant_play), the game auto-enters a race. Wait for it to load.
+Log "Waiting 6s for race to load (instant_play mode)..."
+Start-Sleep -Seconds 6
 
 $total = $script_start.ElapsedMilliseconds
 Log "done in ${total}ms."

@@ -15,3 +15,11 @@ if not ($supreme_ps1 | path exists) {
 http get http://localhost:6680/kill-ce
 pwsh -NoProfile -File $supreme_ps1 -FromRevive
 http get http://localhost:6680/restart-ce
+
+# CE steals focus on start, which freezes the game (WaitForSingleObject pause).
+# Re-focus the Supreme window so the game resumes.
+sleep 1sec
+pwsh -NoProfile -Command "Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class F { [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h); }
+'@; $h = (Get-Process -Name Supreme -EA SilentlyContinue).MainWindowHandle; if($h){[F]::SetForegroundWindow($h)|Out-Null; Write-Host \"Refocused game (hwnd=$h)\"} else {Write-Host 'WARN: no Supreme window'}"
