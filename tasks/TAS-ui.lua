@@ -72,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26030703
+local TAS_CAVE_VERSION = 0x26031501
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -153,7 +153,7 @@ local function uninstallCavesBestEffort()
       writeBytes(sg + 0x13FE40, 0x55, 0x8B, 0xEC, 0x6A, 0xFF)
     end
     if supreme ~= 0 then
-      writeBytes(supreme + 0x55980, 0xFF, 0xD3, 0x84, 0xC0, 0x0F, 0x85, 0x0B, 0x00, 0x00, 0x00)
+      writeBytes(supreme + 0x55980, 0xFF, 0xD3, 0x84, 0xC0, 0x75, 0x16)
     end
     if kernel ~= 0 then
       writeBytes(kernel + 0x497B, 0xE8, 0x60, 0x02, 0x00, 0x00)
@@ -297,6 +297,18 @@ writeInteger(tasState + 0x510, 0)  -- no focus request pending
 -- Store GetAsyncKeyState address for Cave 2 REC mode 6 source 0
 local gaksAddr = getAddress("user32.GetAsyncKeyState")
 writeInteger(tasState + 0x534, gaksAddr)
+-- Store message pump function pointers for inject_mode=8 post-PostMessage pump
+local peekMsgAddr = getAddress("user32.PeekMessageA")
+writeInteger(tasState + 0x5F0, peekMsgAddr)
+local translateMsgAddr = getAddress("user32.TranslateMessage")
+writeInteger(tasState + 0x5F4, translateMsgAddr)
+local dispatchMsgAddr = getAddress("user32.DispatchMessageA")
+writeInteger(tasState + 0x5F8, dispatchMsgAddr)
+writeInteger(tasState + 0x600, 0)  -- mode12_carrier_posts
+writeInteger(tasState + 0x604, -1) -- mode12_carrier_last_frame
+writeInteger(tasState + 0x608, 0)  -- mode12_carrier_last_count
+writeInteger(tasState + 0x60C, 0)  -- mode12_last_wrapper_ctx
+writeInteger(tasState + 0x5D8, 0)  -- play_ev_use_rec_msg_args
 writeInteger(tasState + 0x520, 0)  -- force fixed ticks OFF at load (enabled when REC/PLAY starts)
 writeInteger(tasState + 0x30, TAS_POSTMSG_PLAYBACK and 8 or (TAS_PURE_BUFWRITE and 6 or 2))   -- inject_mode: 8=PostMsg, 6=pure bufwrite, 2=full WinMsg
 writeInteger(tasState + 0x500, TAS_POSTMSG_LOOKAHEAD)  -- mode-8 lookAhead
@@ -427,6 +439,51 @@ local function focusGame()
 end
 
 local _picoF5 = nil  -- lazily opened Pico serial for F5
+local _restartHookSites = nil
+
+local function buildRestartHookSiteTable()
+  local sg = safeAddr("Supreme_Game.dll") or 0
+  local supreme = safeAddr("Supreme.exe") or 0
+  if sg == 0 or supreme == 0 then return {} end
+  return {
+    { name="Cave1",  addr=sg + 0x9E8F0, origBytes={0x81,0xEC,0x80,0x00,0x00,0x00}, target=nearJmpTarget(sg + 0x9E8F0) },
+    { name="Cave3B", addr=supreme + 0x55980, origBytes={0xFF,0xD3,0x84,0xC0,0x75,0x16}, target=nearJmpTarget(supreme + 0x55980) },
+  }
+end
+
+local function suspendRestartHooks()
+  if not _restartHookSites then
+    _restartHookSites = buildRestartHookSiteTable()
+  end
+  local suspended = false
+  for _, h in ipairs(_restartHookSites) do
+    if h.addr ~= 0 and h.target ~= 0 then
+      writeBytes(h.addr, h.origBytes)
+      suspended = true
+    end
+  end
+  return suspended
+end
+
+local function resumeRestartHooks()
+  if not _restartHookSites then return end
+  for _, h in ipairs(_restartHookSites) do
+    if h.addr ~= 0 and h.target ~= 0 then
+      local nops = #h.origBytes - 5
+      local rel = h.target - (h.addr + 5)
+      if rel < 0 then rel = rel + 0x100000000 end
+      local bytes = {
+        0xE9,
+        rel % 256,
+        math.floor(rel / 256) % 256,
+        math.floor(rel / 65536) % 256,
+        math.floor(rel / 16777216) % 256,
+      }
+      for i = 1, nops do bytes[#bytes + 1] = 0x90 end
+      writeBytes(h.addr, bytes)
+    end
+  end
+end
 
 local function sendF5()
   -- Send F5 via Pico HID and VERIFY the game actually restarted.
@@ -470,21 +527,36 @@ local function sendF5()
   -- Skip isHidAlive check here — it presses LEFT which can interfere.
   -- If HID is dead, sendF5 will simply fail to restart and retry.
 
+  local restartRehookDelayMs = 1500
   for attempt = 1, 3 do
     -- Focus game (Pico HID only reaches foreground window)
     -- focusGame() now waits until game is actually foreground
     focusGame()
+    local hooksSuspended = suspendRestartHooks()
 
     -- Send F5
     _picoF5.sendF5()
-    sleep(2000)
+    local rc = safeAddr("replayCapture")
+    if rc and rc ~= 0 then
+      writeInteger(rc, 0)
+    end
+    sleep(restartRehookDelayMs)
+    if hooksSuspended then
+      resumeRestartHooks()
+    end
 
     -- Verify: frame counter should have dropped below 500 (fresh race)
-    local _, _, frameAfter = getPlayerAndFrame()
-    frameAfter = frameAfter or 0
-
-    if frameAfter < 500 then
-      return true, frameAfter
+    local frameAfter = -1
+    for poll = 1, 12 do
+      local _, _, f = getPlayerAndFrame()
+      frameAfter = f or -1
+      if frameAfter >= 0 then
+        local dropped = (frameBefore >= 0) and ((frameBefore - frameAfter) >= 250)
+        if frameAfter < 500 or dropped then
+          return true, frameAfter
+        end
+      end
+      sleep(250)
     end
 
     -- Check if game is still alive (3s for slow frame rates)
@@ -712,6 +784,10 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0xC8, 0)  -- diag_direct_last_ret reset
   writeInteger(tasState + 0xCC, 0)  -- diag_direct_ret_hits reset
   writeInteger(tasState + 0xD0, 0)  -- diag_rec_wm_inject_bypass_hits reset
+  writeInteger(tasState + 0x600, 0) -- mode12_carrier_posts reset
+  writeInteger(tasState + 0x604, -1) -- mode12_carrier_last_frame reset
+  writeInteger(tasState + 0x608, 0) -- mode12_carrier_last_count reset
+  writeInteger(tasState + 0x60C, 0) -- mode12_last_wrapper_ctx reset
 
   -- Clear replayCapture so Cave 1 picks up fresh pointer after restart
   local rc = safeAddr("replayCapture")
@@ -764,6 +840,11 @@ btnStop.OnClick = function()
   writeInteger(tasState + 0xC8, 0)  -- diag_direct_last_ret reset
   writeInteger(tasState + 0xCC, 0)  -- diag_direct_ret_hits reset
   writeInteger(tasState + 0xD0, 0)  -- diag_rec_wm_inject_bypass_hits reset
+  writeInteger(tasState + 0x600, 0) -- mode12_carrier_posts reset
+  writeInteger(tasState + 0x604, -1) -- mode12_carrier_last_frame reset
+  writeInteger(tasState + 0x608, 0) -- mode12_carrier_last_count reset
+  writeInteger(tasState + 0x60C, 0) -- mode12_last_wrapper_ctx reset
+  writeInteger(tasState + 0x5D8, 0) -- play_ev_use_rec_msg_args reset
   lblStatus.Caption = "Status: STOPPED"
 end
 
@@ -831,6 +912,11 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0xFC, 0)  -- diag_m3_cave2_prebuf reset
   writeInteger(tasState + 0x500, TAS_POSTMSG_LOOKAHEAD)  -- mode-8 lookAhead
   writeInteger(tasState + 0x504, 0)  -- diag_postmsg_calls reset
+  writeInteger(tasState + 0x600, 0)  -- mode12_carrier_posts reset
+  writeInteger(tasState + 0x604, -1) -- mode12_carrier_last_frame reset
+  writeInteger(tasState + 0x608, 0)  -- mode12_carrier_last_count reset
+  writeInteger(tasState + 0x60C, 0)  -- mode12_last_wrapper_ctx reset
+  writeInteger(tasState + 0x5D8, (playInjectMode == 12 and playInputSource == 2) and 1 or 0)
   writeInteger(tasState + 0x508, chkPosLock.Checked and 1 or 0)  -- position lock (Cave 4)
   writeInteger(tasState + 0x50C, 0)  -- poslock diag counter reset
 
@@ -845,13 +931,10 @@ btnPlay.OnClick = function()
     end
   end
 
-  if recFirstMove > 0 then
-    writeInteger(tasState + 0x48, 0xFFFFFFFF)  -- self-capture mode
-    writeInteger(tasState + 0x4C, recFirstMove) -- first movement frame
-  else
-    writeInteger(tasState + 0x48, 0)  -- no movement detection
-    writeInteger(tasState + 0x4C, 0)
-  end
+  -- First-input-transition anchor: cave now latches play_start_frame
+  -- immediately (no Z-movement detection). rec_first_move kept for diagnostics.
+  writeInteger(tasState + 0x48, 0)             -- anchor_z_bits disabled
+  writeInteger(tasState + 0x4C, recFirstMove)  -- rec_first_move (diagnostic only)
 
   -- Refresh hwnd/PostMessage in case they changed
   local h = findWindow(nil, "Supreme Snowboarding")

@@ -18,7 +18,7 @@ It should answer five questions fast:
 
 Achieve deterministic REC->PLAY zero drift for Supreme Snowboarding without banned workarounds.
 
-Success criteria are the full-harness checks from `full_drift_test_plan.md`:
+Success criteria are the full-harness checks from `acceptance_criteria.md`:
 
 - `steering=PASS`
 - `replay_steered=PASS`
@@ -40,7 +40,7 @@ These are non-negotiable:
 - no Pico input during PLAY
 - no smoothing, tolerance inflation, or post-hoc coord correction
 
-These come from the stable top of `full_drift_test_plan.md`, not the dated experiment history.
+These come from `acceptance_criteria.md`.
 
 ## Current Main Branch
 
@@ -134,10 +134,11 @@ Fallback next step:
 Use this order:
 
 1. `goal_and_branch.md`
-2. `system_map.md`
-3. `game_runtime_model.md`
-4. `tas_state_map.md` once created
-5. `full_drift_test_plan.md` only for stable spec and deep history / hypothesis archaeology
+2. `acceptance_criteria.md`
+3. `system_map.md`
+4. `game_runtime_model.md`
+5. `tas_state_map.md` once created
+6. `decision_log.md` if you need dated context
 
 Optional:
 

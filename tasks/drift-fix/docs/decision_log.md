@@ -44,6 +44,26 @@ For each meaningful decision, add one short entry with:
 
 ## Entries
 
+## 2026-03-15 - Rename Plan File To Acceptance Contract
+
+- Branch/config:
+  - documentation structure only
+- Question:
+  - should the old plan file remain a mixed notebook, or become a strict acceptance doc?
+- Evidence:
+  - the old `full_drift_test_plan.md` still mixed:
+    - acceptance rules
+    - implementation prescriptions
+    - historical findings
+  - the current note stack already has better homes for branch choice, architecture, and history
+- Decision:
+  - rename the contract file to `acceptance_criteria.md`
+  - rewrite it as acceptance-only
+  - move implementation and history concerns out to the other docs
+- Consequence:
+  - `goal_and_branch.md` now owns "what are we doing now?"
+  - `acceptance_criteria.md` now owns "what counts as done?"
+
 ## 2026-03-15 - Restructure Drift Workspace By Role
 
 - Branch/config:
@@ -71,7 +91,7 @@ For each meaningful decision, add one short entry with:
 - Question:
   - how should the notes support the zero-drift goal instead of mixing spec, models, and history?
 - Evidence:
-  - `full_drift_test_plan.md` currently mixes stable spec, implementation advice, and dated research history
+  - the old `full_drift_test_plan.md` mixed stable spec, implementation advice, and dated research history
   - subagent review converged on separating:
     - goal/current branch
     - TAS system model
@@ -86,7 +106,7 @@ For each meaningful decision, add one short entry with:
   - `tas_state_map.md` is the operational control-surface map
   - `decision_log.md` becomes the history layer
 - Consequence:
-  - future dated evidence should move here instead of further expanding `full_drift_test_plan.md`
+  - future dated evidence should move here instead of further expanding the acceptance contract
 
 ## 2026-03-15 - Live CE Confirms Wrapper Path Is Real
 

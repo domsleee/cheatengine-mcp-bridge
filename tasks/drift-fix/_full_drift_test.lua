@@ -163,6 +163,8 @@ local FORCE_FIXED_TICK_PLAY = rawget(_G, "FT_FORCE_FIXED_TICK_PLAY")
 if FORCE_FIXED_TICK_PLAY == nil then FORCE_FIXED_TICK_PLAY = FORCE_FIXED_TICK end
 local F5_PICO_ONLY = rawget(_G, "FT_F5_PICO_ONLY")
 if F5_PICO_ONLY == nil then F5_PICO_ONLY = false end
+local F5_PREFER_POSTMSG = rawget(_G, "FT_F5_PREFER_POSTMSG")
+if F5_PREFER_POSTMSG == nil then F5_PREFER_POSTMSG = false end
 local STRICT_PLAY_LATCH = rawget(_G, "FT_STRICT_PLAY_LATCH")
 if STRICT_PLAY_LATCH == nil then STRICT_PLAY_LATCH = true end
 local PLAY_RETRY_INVALID = rawget(_G, "FT_PLAY_RETRY_INVALID")
@@ -176,7 +178,7 @@ local BASELINE_REC_TIMEOUT_MS = rawget(_G, "FT_BASELINE_REC_TIMEOUT_MS") or 1200
 local REC_PREROLL_TIMEOUT_MS = rawget(_G, "FT_REC_PREROLL_TIMEOUT_MS") or 30000
 local REC_TIMEOUT_MS = rawget(_G, "FT_REC_TIMEOUT_MS") or 120000
 local PLAY_TIMEOUT_MS = rawget(_G, "FT_PLAY_TIMEOUT_MS") or 120000
-local REQUIRED_TAS_CAVE_VERSION = 0x26030703
+local REQUIRED_TAS_CAVE_VERSION = 0x26031501
 local STRICT_FOCUS_GATE = rawget(_G, "FT_STRICT_FOCUS_GATE")
 if STRICT_FOCUS_GATE == nil then STRICT_FOCUS_GATE = false end
 local USE_REC_CACHE_ON_HID_FAIL = rawget(_G, "FT_USE_REC_CACHE_ON_HID_FAIL")
@@ -185,11 +187,14 @@ local ALLOW_HID_UNVERIFIED = rawget(_G, "FT_ALLOW_HID_UNVERIFIED")
 if ALLOW_HID_UNVERIFIED == nil then ALLOW_HID_UNVERIFIED = true end
 local FORCE_REC_CACHE = rawget(_G, "FT_FORCE_REC_CACHE")
 if FORCE_REC_CACHE == nil then FORCE_REC_CACHE = false end
+local CACHE_PLAY_ONLY = rawget(_G, "FT_CACHE_PLAY_ONLY")
+if CACHE_PLAY_ONLY == nil then CACHE_PLAY_ONLY = false end
 local REC_CACHE_PATH = rawget(_G, "FT_REC_CACHE_PATH") or PATHS.cache("rec_cache_v1.txt")
 
 local function cleanup(msg)
   writeInteger(tasAddr + 0x520, 0)
   writeInteger(tasAddr + 0x00, 0)
+  _G.__ftCachePlayPicoReady = false
   pcall(function() pico.send(0x00) end)
   pcall(function() pico.close() end)
   log("CLEANUP: " .. tostring(msg))
@@ -376,7 +381,12 @@ local function ensureTasReady()
     log("TAS hook target mismatch; reloading TAS-ui.lua")
   end
   local ok, err = pcall(function()
-    return dofile(PATHS.tasUi)
+    local prevHeadless = rawget(_G, "TAS_HEADLESS")
+    _G.TAS_HEADLESS = true
+    local okLoad, ret = pcall(dofile, PATHS.tasUi)
+    _G.TAS_HEADLESS = prevHeadless
+    if not okLoad then error(ret) end
+    return ret
   end)
   if not ok then
     log("TAS-ui load failed: " .. tostring(err))
@@ -569,11 +579,48 @@ end
 -- BASE FUNCTIONS
 -- ============================================================================
 
+local nowMs
+
+local function clearReplayCapture()
+  if replCap and replCap ~= 0 then
+    writeInteger(replCap, 0)
+  end
+  if tasAddr and tasAddr ~= 0 then
+    writeInteger(tasAddr + 0x1C, 0)
+    writeInteger(tasAddr + 0x2C, 0)
+  end
+end
+
+local function getReplayPtr()
+  local mode = (tasAddr ~= 0) and (readInteger(tasAddr) or 0) or 0
+  if mode ~= 0 and tasAddr ~= 0 then
+    local rp = readInteger(tasAddr + 0x2C) or 0
+    if rp ~= 0 then
+      return rp, "tasState+0x2C"
+    end
+  end
+  if replCap and replCap ~= 0 then
+    local rp = readInteger(replCap) or 0
+    if rp ~= 0 then
+      return rp, "replayCapture"
+    end
+  end
+  return 0, "none"
+end
+
+local function getFrameInfo()
+  local replay, source = getReplayPtr()
+  local frame = -1
+  if replay ~= 0 then
+    frame = readInteger(replay + 0x14) or -1
+  end
+  local mode = (tasAddr ~= 0) and (readInteger(tasAddr) or 0) or 0
+  return frame, replay, source, mode
+end
+
 local function getFrame()
-  if not replCap or replCap == 0 then return -1 end
-  local replay = readInteger(replCap)
-  if not replay or replay == 0 then return -1 end
-  return readInteger(replay + 0x14) or -1
+  local frame = getFrameInfo()
+  return frame
 end
 
 local function isGameAlive(timeout_ms)
@@ -589,12 +636,27 @@ local function isGameAlive(timeout_ms)
   return false, f1
 end
 
-local gameHwnd = findWindow('Supreme', nil)
+local gameHwnd = 0
+local _gamePID = getOpenedProcessID() or 0
+
+local function refreshGameWindowHandle()
+  local h = findWindow(nil, "Supreme Snowboarding Copyright (C) 1999 by Housemarque, Inc.")
+  if not h or h == 0 then h = findWindow(nil, "Supreme Snowboarding") end
+  if not h or h == 0 then h = findWindow("Supreme", nil) end
+  if h and h ~= 0 then
+    gameHwnd = h
+  end
+  local pidNow = getOpenedProcessID() or 0
+  if pidNow ~= 0 then
+    _gamePID = pidNow
+  end
+  return gameHwnd
+end
+
+gameHwnd = refreshGameWindowHandle()
 if not gameHwnd or gameHwnd == 0 then
   return cleanup("ERROR: Supreme window not found")
 end
-
-local _gamePID = getOpenedProcessID()
 do
   local okTas, errTas = ensureTasReady()
   if not okTas then
@@ -603,14 +665,13 @@ do
 end
 
 function __ftRefreshTasWindowHooks()
-  local h = findWindow(nil, "Supreme Snowboarding")
-  if not h or h == 0 then h = findWindow("Supreme", nil) end
+  local h = refreshGameWindowHandle()
   if not h or h == 0 then h = gameHwnd end
   if h and h ~= 0 then
     gameHwnd = h
     writeInteger(tasAddr + 0x10, h)
   end
-  local postMsgAddr = getAddressSafe("user32.PostMessageA") or 0
+   local postMsgAddr = getAddressSafe("user32.PostMessageA") or 0
   if postMsgAddr ~= 0 then writeInteger(tasAddr + 0x14, postMsgAddr) end
   local sendMsgAddr = getAddressSafe("user32.SendMessageA") or 0
   if sendMsgAddr ~= 0 then writeInteger(tasAddr + 0x518, sendMsgAddr) end
@@ -618,12 +679,31 @@ function __ftRefreshTasWindowHooks()
   if sfwAddr ~= 0 then writeInteger(tasAddr + 0x514, sfwAddr) end
   local gaksAddr = getAddressSafe("user32.GetAsyncKeyState") or 0
   if gaksAddr ~= 0 then writeInteger(tasAddr + 0x534, gaksAddr) end
-  log(string.format("PLAY refreshTasWindowHooks hwnd=%d postmsg=0x%X sendmsg=0x%X", (h and h ~= 0) and h or 0, postMsgAddr or 0, sendMsgAddr or 0))
+  -- Message pump functions for inject_mode=8 post-PostMessage pump
+  local peekMsgAddr = getAddressSafe("user32.PeekMessageA") or 0
+  if peekMsgAddr ~= 0 then writeInteger(tasAddr + 0x5F0, peekMsgAddr) end
+  local translateMsgAddr = getAddressSafe("user32.TranslateMessage") or 0
+  if translateMsgAddr ~= 0 then writeInteger(tasAddr + 0x5F4, translateMsgAddr) end
+  local dispatchMsgAddr = getAddressSafe("user32.DispatchMessageA") or 0
+  if dispatchMsgAddr ~= 0 then writeInteger(tasAddr + 0x5F8, dispatchMsgAddr) end
+  log(string.format("PLAY refreshTasWindowHooks hwnd=%d postmsg=0x%X sendmsg=0x%X peek=0x%X disp=0x%X",
+    (h and h ~= 0) and h or 0, postMsgAddr or 0, sendMsgAddr or 0, peekMsgAddr or 0, dispatchMsgAddr or 0))
 end
 
 local function focusGame()
+  gameHwnd = refreshGameWindowHandle()
   log(string.format("focusGame() fg=%d game=%d", getForegroundWindow() or 0, gameHwnd))
   if not gameHwnd or gameHwnd == 0 then return false end
+  local titleArgs = "-NoProfile -Command \"$ws = New-Object -ComObject WScript.Shell; [void]$ws.AppActivate('Supreme Snowboarding Copyright (C) 1999 by Housemarque, Inc.')\""
+  shellExecute("powershell.exe",
+    titleArgs,
+    nil, 0)
+  for i = 1, 8 do
+    sleep(150)
+    if (getForegroundWindow() or 0) == gameHwnd then
+      return true
+    end
+  end
   local psPath = PATHS.focusScript
   local args = string.format(
     '-NoProfile -ExecutionPolicy Bypass -File "%s" -Hwnd %s -TargetPid %s -Retries 6 -SettleMs 150',
@@ -640,7 +720,11 @@ local function focusGame()
   end
   for attempt = 1, 6 do
     sleep(250)
-    local alive, frm = isGameAlive(400)
+    local frm = getFrame()
+    local alive = false
+    if frm >= 0 then
+      alive, frm = isGameAlive(400)
+    end
     local fg = getForegroundWindow() or 0
     log(string.format("  focusGame wait %d: alive=%s frame=%d fg=%d", attempt, tostring(alive), frm or -1, fg))
     if fg == gameHwnd then return true end
@@ -648,9 +732,175 @@ local function focusGame()
   return (getForegroundWindow() or 0) == gameHwnd
 end
 
+local function waitForLiveFrameSource(timeout_ms, label)
+  timeout_ms = timeout_ms or 6000
+  label = label or "frame"
+  local started = nowMs()
+  local lastFrame = -1
+  local nextRecoverAt = started
+  while (nowMs() - started) < timeout_ms do
+    local frame, replay, source, mode = getFrameInfo()
+    if frame >= 0 then
+      if lastFrame >= 0 and frame > lastFrame then
+        return true, string.format("%s live via %s ptr=0x%X frame=%d->%d mode=%d", label, source, replay, lastFrame, frame, mode)
+      end
+      lastFrame = frame
+    end
+    if nowMs() >= nextRecoverAt then
+      __ftRefreshTasWindowHooks()
+      focusGame()
+      nextRecoverAt = nowMs() + 1000
+    end
+    sleep(150)
+  end
+  local frame, replay, source, mode = getFrameInfo()
+  if frame < 0 then
+    return false, string.format("%s unavailable via %s ptr=0x%X mode=%d", label, source, replay, mode)
+  end
+  return false, string.format("%s stalled via %s ptr=0x%X frame=%d mode=%d", label, source, replay, frame, mode)
+end
+
+-- ============================================================================
+-- Unhook / Rehook helpers for safe F5 restart
+-- ============================================================================
+-- During F5, Cave 1 can refresh replayCapture with transient restart-time
+-- objects and Cave 3B can then touch that pointer from the wrapper path.
+-- Keeping either site live across the restart window can crash the game.
+-- Unhook both, wait until the restart-critical window has passed, then rehook
+-- and let Cave 1 repopulate replayCapture from the fresh race.
+-- ============================================================================
+
+local _hookSites = nil  -- lazily populated
+
+local function buildHookSiteTable()
+  -- Returns a table of { addr=hookAddr, origBytes={...}, target=caveAddr }
+  -- for every hook installed by TAS-caves.asm.
+  local sg = addr("Supreme_Game.dll")
+  local cw = addr("HMG_Cetsup_Win32.dll")
+  local hmgK = addr("HMG_Kernel.dll")
+  local supreme = addr("Supreme.exe")
+
+  local function nearJmpTarget(address)
+    local b = readBytes(address, 1, true)
+    if not b or b[1] ~= 0xE9 then return 0 end
+    local rel = readInteger(address + 1) or 0
+    if rel >= 0x80000000 then rel = rel - 0x100000000 end
+    local t = address + 5 + rel
+    if t < 0 then t = t + 0x100000000 end
+    return t
+  end
+
+  -- Cave 3 original bytes: relative call to Handle_OS_Messages
+  local cave3Orig
+  do
+    local ct = hmgK + 0x4BE0
+    local cf = hmgK + 0x497B + 5
+    local off = ct - cf
+    if off < 0 then off = off + 0x100000000 end
+    cave3Orig = { 0xE8, off % 256, math.floor(off/256)%256,
+                  math.floor(off/65536)%256, math.floor(off/16777216)%256 }
+  end
+
+  -- Cave 5 original bytes: call 0046204C (absolute, relative encoding)
+  local cave5Orig
+  do
+    local ct2 = 0x0046204C
+    local cf2 = supreme + 0x25C7A + 5
+    local off2 = ct2 - cf2
+    if off2 < 0 then off2 = off2 + 0x100000000 end
+    cave5Orig = { 0xE8, off2 % 256, math.floor(off2/256)%256,
+                  math.floor(off2/65536)%256, math.floor(off2/16777216)%256,
+                  0x8B, 0xF0 }  -- mov esi, eax (2 bytes)
+  end
+
+  return {
+    { name="Cave1",   addr=sg+0x9E8F0,   origBytes={0x81,0xEC,0x80,0x00,0x00,0x00},                       target=nearJmpTarget(sg+0x9E8F0) },
+    { name="Cave1B",  addr=cw+0x1830,     origBytes={0x56,0x8B,0xF1,0x8B,0x4C,0x24,0x08,0x32,0xC0},       target=nearJmpTarget(cw+0x1830) },
+    { name="Cave1Cd", addr=cw+0x3940,     origBytes={0x83,0xEC,0x08,0x56,0x8B,0xF1},                       target=nearJmpTarget(cw+0x3940) },
+    { name="Cave1Cu", addr=cw+0x3980,     origBytes={0x83,0xEC,0x08,0x56,0x8B,0xF1},                       target=nearJmpTarget(cw+0x3980) },
+    { name="Cave2",   addr=sg+0x13FE40,   origBytes={0x55,0x8B,0xEC,0x6A,0xFF},                             target=nearJmpTarget(sg+0x13FE40) },
+    { name="Cave3",   addr=hmgK+0x497B,   origBytes=cave3Orig,                                              target=nearJmpTarget(hmgK+0x497B) },
+    { name="Cave3B",  addr=supreme+0x55980, origBytes={0xFF,0xD3,0x84,0xC0,0x75,0x16},                      target=nearJmpTarget(supreme+0x55980) },
+    { name="Cave4",   addr=sg+0x84B7B,    origBytes={0x8B,0x83,0xAC,0x01,0x00,0x00},                        target=nearJmpTarget(sg+0x84B7B) },
+    { name="Cave5",   addr=supreme+0x25C7A, origBytes=cave5Orig,                                            target=nearJmpTarget(supreme+0x25C7A) },
+  }
+end
+
+local function unhookAllCaves()
+  if not _hookSites then _hookSites = buildHookSiteTable() end
+  local restored = {}
+  for _, h in ipairs(_hookSites) do
+    if h.name == "Cave1" or h.name == "Cave3B" then
+      writeBytes(h.addr, h.origBytes)
+      table.insert(restored, h.name)
+    end
+  end
+  log("unhookAllCaves: restored " .. table.concat(restored, ","))
+end
+
+local function rehookAllCaves()
+  if not _hookSites then _hookSites = buildHookSiteTable() end
+  local hooked = {}
+  for _, h in ipairs(_hookSites) do
+    if h.name == "Cave1" or h.name == "Cave3B" then
+      if h.target == 0 then
+        log("rehookAllCaves: skipping " .. h.name .. " (no target)")
+      else
+        local nops = #h.origBytes - 5
+        local rel = h.target - (h.addr + 5)
+        if rel < 0 then rel = rel + 0x100000000 end
+        local bytes = { 0xE9, rel%256, math.floor(rel/256)%256,
+                        math.floor(rel/65536)%256, math.floor(rel/16777216)%256 }
+        for i = 1, nops do bytes[#bytes+1] = 0x90 end
+        writeBytes(h.addr, bytes)
+        table.insert(hooked, h.name)
+      end
+    end
+  end
+  log("rehookAllCaves: hooked " .. table.concat(hooked, ","))
+end
+
+local function suspendRestartHooks()
+  local ok, caveVerAddr = pcall(addr, "tasCaveVersion")
+  if not ok or type(caveVerAddr) ~= "number" or caveVerAddr == 0 then
+    return false
+  end
+  local okUnhook, errUnhook = pcall(unhookAllCaves)
+  if okUnhook then
+    log("sendF5: restart hooks temporarily unhooked")
+    return true
+  end
+  log("sendF5: unhookAllCaves failed: " .. tostring(errUnhook))
+  return false
+end
+
 local function sendF5()
+  writeInteger(tasAddr + 0x00, 0)
+  local liveOk, liveMsg = waitForLiveFrameSource(1500, "preF5")
+  log(string.format("sendF5 precheck=%s %s", tostring(liveOk), tostring(liveMsg)))
   local frameBefore = getFrame()
+  if not liveOk then
+    local frameNow, replayNow, sourceNow, modeNow = getFrameInfo()
+    log(string.format(
+      "sendF5: proceeding without live preF5 source frame=%d src=%s ptr=0x%X mode=%d",
+      frameNow, sourceNow, replayNow, modeNow
+    ))
+    frameBefore = frameNow
+  end
   log(string.format("sendF5() frameBefore=%d", frameBefore))
+  local cavesTemporarilyUnhooked = false
+  local restartHookDelayMs = rawget(_G, "FT_F5_REHOOK_DELAY_MS") or 1500
+
+  local function restoreCavesAfterF5()
+    if not cavesTemporarilyUnhooked then return end
+    local ok, err = pcall(rehookAllCaves)
+    if ok then
+      log("sendF5: caves rehooked")
+    else
+      log("sendF5: rehookAllCaves failed: " .. tostring(err))
+    end
+    cavesTemporarilyUnhooked = false
+  end
 
   local postMsgAddr = getAddress("user32.PostMessageA")
   local f5DownMsg = 0x100 -- WM_KEYDOWN
@@ -712,6 +962,7 @@ Start-Sleep -Milliseconds 100
 
   for attempt = 1, 3 do
     focusGame()
+    cavesTemporarilyUnhooked = suspendRestartHooks()
     local sent = false
     if F5_PICO_ONLY then
       if pico.ensureAlive() then
@@ -721,22 +972,38 @@ Start-Sleep -Milliseconds 100
       else
         log(string.format("  sendF5 attempt %d: Pico unavailable in forced mode", attempt))
       end
-    else
-      -- Prefer keybd_event F5 (works with caves installed, unlike PostMessage).
-      sent = sendF5Keybd()
+    elseif F5_PREFER_POSTMSG then
+      sent = sendF5Soft()
       if sent then
-        log(string.format("  sendF5 attempt %d: sent keybd_event F5 (frame=%d)", attempt, getFrame()))
+        log(string.format("  sendF5 attempt %d: sent PostMessage F5 (preferred) (frame=%d)", attempt, getFrame()))
       else
-        -- Fallback to PostMessage F5.
-        sent = sendF5Soft()
+        sent = sendF5Keybd()
         if sent then
-          log(string.format("  sendF5 attempt %d: sent soft WM F5 (frame=%d)", attempt, getFrame()))
-        elseif pico.ensureAlive() then
-          log(string.format("  sendF5 attempt %d: sending Pico F5 fallback (frame=%d)", attempt, getFrame()))
-          pico.sendF5()
-          sent = true
+          log(string.format("  sendF5 attempt %d: sent keybd_event F5 (fallback) (frame=%d)", attempt, getFrame()))
+        end
+      end
+    else
+      if CACHE_PLAY_ONLY and rawget(_G, "__ftCachePlayPicoReady") == true then
+        log(string.format("  sendF5 attempt %d: sending Pico F5 (cache-play) (frame=%d)", attempt, getFrame()))
+        pico.sendF5()
+        sent = true
+      else
+        -- Prefer keybd_event F5 (works with caves installed, unlike PostMessage).
+        sent = sendF5Keybd()
+        if sent then
+          log(string.format("  sendF5 attempt %d: sent keybd_event F5 (frame=%d)", attempt, getFrame()))
         else
-          log(string.format("  sendF5 attempt %d: all F5 paths unavailable", attempt))
+          -- Fallback to PostMessage F5.
+          sent = sendF5Soft()
+          if sent then
+            log(string.format("  sendF5 attempt %d: sent soft WM F5 (frame=%d)", attempt, getFrame()))
+          elseif pico.ensureAlive() then
+            log(string.format("  sendF5 attempt %d: sending Pico F5 fallback (frame=%d)", attempt, getFrame()))
+            pico.sendF5()
+            sent = true
+          else
+            log(string.format("  sendF5 attempt %d: all F5 paths unavailable", attempt))
+          end
         end
       end
     end
@@ -744,18 +1011,26 @@ Start-Sleep -Milliseconds 100
       sleep(500)
       goto continue_attempt
     end
-    sleep(2000)
-    local frameAfter = getFrame()
-    log(string.format("  sendF5 attempt %d: frameAfter=%d", attempt, frameAfter))
-    -- A valid restart must look like a real race reset, not just "still ticking".
-    -- Accept either:
-    -- 1) frame is near race start, or
-    -- 2) frame dropped substantially vs pre-F5 frame.
-    if frameAfter >= 0 then
-      local dropped = (frameBefore >= 0) and ((frameBefore - frameAfter) >= 250)
-      if frameAfter < 500 or dropped then
-        return true, frameAfter
+    clearReplayCapture()
+    sleep(restartHookDelayMs)
+    restoreCavesAfterF5()
+    -- Once Cave 1 is back, poll for the fresh replay object/frame.
+    local frameAfter = -1
+    local restartDetected = false
+    for poll = 1, 12 do
+      frameAfter = getFrame()
+      if frameAfter >= 0 then
+        local dropped = (frameBefore >= 0) and ((frameBefore - frameAfter) >= 250)
+        if frameAfter < 500 or dropped then
+          restartDetected = true
+          break
+        end
       end
+      sleep(250)
+    end
+    log(string.format("  sendF5 attempt %d: frameAfter=%d", attempt, frameAfter))
+    if restartDetected then
+      return true, frameAfter
     end
     -- Check if game process is still alive
     local stillAlive, f2 = isGameAlive(3000)
@@ -764,6 +1039,7 @@ Start-Sleep -Milliseconds 100
     end
     ::continue_attempt::
   end
+  restoreCavesAfterF5()
   return false, string.format("F5 did not restart (frame=%d after 3 attempts, was %d)", getFrame(), frameBefore)
 end
 
@@ -773,7 +1049,7 @@ local function asI32(v)
   return v
 end
 
-local function nowMs()
+nowMs = function()
   local ok, v = pcall(function() return getTickCount() end)
   if ok and type(v) == "number" then return v end
   return math.floor(os.clock() * 1000)
@@ -1014,6 +1290,10 @@ local function initRec()
   writeInteger(tasAddr + 0x5D0, 0)  -- cycle_seq_current
   writeInteger(tasAddr + 0x5E4, -1) -- loop_seq_last_replay_frame
   writeInteger(tasAddr + 0x5E8, 0)  -- loop_seq_current
+  writeInteger(tasAddr + 0x600, 0)  -- mode12_carrier_posts
+  writeInteger(tasAddr + 0x604, -1) -- mode12_carrier_last_frame
+  writeInteger(tasAddr + 0x608, 0)  -- mode12_carrier_last_count
+  writeInteger(tasAddr + 0x60C, 0)  -- mode12_last_wrapper_ctx
   writeInteger(tasAddr + 0x520, FORCE_FIXED_TICK_REC)  -- 0=natural, N=forced ticks/frame
   writeInteger(tasAddr + 0x534, getAddress("user32.GetAsyncKeyState"))
 end
@@ -1083,24 +1363,28 @@ local function waitForNeutralLR(timeout_ms)
   return false, l, r
 end
 local cachedRec = nil
-local picoAvailable = true
+local picoAvailable = false
+local picoErr = nil
+_G.__ftCachePlayPicoReady = false
 if FORCE_REC_CACHE then
   local c, cerr = loadRecCache()
   if not c then
     return cleanup("ERROR: FT_FORCE_REC_CACHE set but cache unavailable: " .. tostring(cerr))
   end
   cachedRec = c
-  picoAvailable = false
   log(string.format("REC cache forced: count=%d start=%d", c.count, c.start))
   results[#results+1] = string.format("REC_CACHE: forced count=%d start=%d", c.count, c.start)
-else
-  local picoOk, picoErr = openAnyPicoPort()
-  if not picoOk then
-    picoAvailable = false
-    log("PICO unavailable: " .. tostring(picoErr))
-    if not USE_REC_CACHE_ON_HID_FAIL then
-      return cleanup("ERROR: Pico open failed: " .. tostring(picoErr))
-    end
+end
+
+if CACHE_PLAY_ONLY and not cachedRec then
+  return cleanup("ERROR: FT_CACHE_PLAY_ONLY requires a forced/loaded REC cache")
+end
+
+do
+  local okFrame, msgFrame = waitForLiveFrameSource(6000, "startup")
+  log(string.format("FRAME startup=%s %s", tostring(okFrame), tostring(msgFrame)))
+  if not okFrame then
+    return cleanup("ERROR: game frame source unavailable/stalled after TAS setup: " .. tostring(msgFrame))
   end
 end
 
@@ -1108,6 +1392,8 @@ local function waitForHidAlive(timeout_ms)
   timeout_ms = timeout_ms or 30000
   local started = nowMs()
   local noFrameSince = -1
+  local stalledFrameSince = -1
+  local lastFrameNow = -1
   local noFocusSince = -1
   local scanAt = 0
   while (nowMs() - started) < timeout_ms do
@@ -1121,6 +1407,16 @@ local function waitForHidAlive(timeout_ms)
       end
     else
       noFrameSince = -1
+      if lastFrameNow >= 0 and frameNow <= lastFrameNow then
+        if stalledFrameSince < 0 then stalledFrameSince = nowMs() end
+        if (nowMs() - stalledFrameSince) > 7000 then
+          log(string.format("PICO precheck: frame stalled >7s at %d while probing HID", frameNow))
+          return false, "FRAME_STALLED"
+        end
+      else
+        stalledFrameSince = -1
+        lastFrameNow = frameNow
+      end
     end
     -- HID probing is only reliable when Supreme is foreground.
     local fg = getForegroundWindow() or 0
@@ -1163,109 +1459,152 @@ local function waitForHidAlive(timeout_ms)
   return false, "HID_DEAD"
 end
 
-if picoAvailable then
-  local hidOk, hidErr = waitForHidAlive(30000)
-  if not hidOk then
-    if USE_REC_CACHE_ON_HID_FAIL then
+if CACHE_PLAY_ONLY then
+  local picoOk
+  picoOk, picoErr = openAnyPicoPort()
+  if picoOk then
+    local hidOk, hidErr = waitForHidAlive(5000)
+    if hidOk then
+      picoAvailable = true
+      _G.__ftCachePlayPicoReady = true
+      results[#results+1] = string.format("PICO: cache play only restart helper ready on COM%s", tostring(picoPort))
+    else
+      results[#results+1] = string.format("PICO: cache play only HID not ready (%s)", tostring(hidErr))
+    end
+  else
+    results[#results+1] = string.format("PICO: cache play only no restart helper (%s)", tostring(picoErr))
+  end
+  log(results[#results])
+elseif true then
+  local picoOk
+  picoOk, picoErr = openAnyPicoPort()
+  if picoOk then
+    picoAvailable = true
+  else
+    log("PICO unavailable: " .. tostring(picoErr))
+    if not cachedRec and not USE_REC_CACHE_ON_HID_FAIL then
+      return cleanup("ERROR: Pico open failed: " .. tostring(picoErr))
+    end
+  end
+
+  if picoAvailable then
+    local hidOk, hidErr = waitForHidAlive(30000)
+    if not hidOk then
+      if USE_REC_CACHE_ON_HID_FAIL then
+        local c, cerr = loadRecCache()
+        if c then
+          cachedRec = c
+          picoAvailable = false
+          log(string.format("REC cache loaded due HID failure: count=%d start=%d", c.count, c.start))
+          results[#results+1] = string.format("REC_CACHE: loaded count=%d start=%d reason=%s", c.count, c.start, tostring(hidErr))
+        else
+          if ALLOW_HID_UNVERIFIED then
+            results[#results+1] = string.format("HID_CHECK: proceeding unverified reason=%s cache=%s", tostring(hidErr), tostring(cerr))
+            log(results[#results])
+          else
+            if hidErr == "FRAME_UNAVAILABLE" then
+              return cleanup("ERROR: game frame source unavailable (replayCapture nil/stalled) before HID probe; revive game/CE and rerun")
+            end
+            if hidErr == "FRAME_STALLED" then
+              return cleanup("ERROR: game frame source stalled before HID probe; revive game/CE and rerun")
+            end
+            if hidErr == "FOCUS_BLOCKED" then
+              return cleanup("ERROR: focus blocked during HID probe (Supreme not foreground for >7s); focus game window and rerun")
+            end
+            return cleanup("ERROR: Pico HID dead and REC cache unavailable: " .. tostring(cerr))
+          end
+        end
+      else
+        if hidErr == "FRAME_UNAVAILABLE" then
+          return cleanup("ERROR: game frame source unavailable (replayCapture nil/stalled) before HID probe; revive game/CE and rerun")
+        end
+        if hidErr == "FRAME_STALLED" then
+          return cleanup("ERROR: game frame source stalled before HID probe; revive game/CE and rerun")
+        end
+        if hidErr == "FOCUS_BLOCKED" then
+          return cleanup("ERROR: focus blocked during HID probe (Supreme not foreground for >7s); focus game window and rerun")
+        end
+        return cleanup("ERROR: Pico HID dead (GetAsyncKeyState never toggled) — replug Pico USB and rerun")
+      end
+    else
+      sleep(500)
+      pico.send(0x00)
+      sleep(200)
+    end
+  else
+    if cachedRec then
+      log(string.format("REC cache already loaded (forced): count=%d start=%d", cachedRec.count, cachedRec.start))
+    elseif USE_REC_CACHE_ON_HID_FAIL then
       local c, cerr = loadRecCache()
       if c then
         cachedRec = c
-        picoAvailable = false
-        log(string.format("REC cache loaded due HID failure: count=%d start=%d", c.count, c.start))
-        results[#results+1] = string.format("REC_CACHE: loaded count=%d start=%d reason=%s", c.count, c.start, tostring(hidErr))
+        log(string.format("REC cache loaded without Pico: count=%d start=%d", c.count, c.start))
+        results[#results+1] = string.format("REC_CACHE: loaded count=%d start=%d reason=no_pico", c.count, c.start)
       else
-        if ALLOW_HID_UNVERIFIED then
-          results[#results+1] = string.format("HID_CHECK: proceeding unverified reason=%s cache=%s", tostring(hidErr), tostring(cerr))
-          log(results[#results])
-        else
-          if hidErr == "FRAME_UNAVAILABLE" then
-            return cleanup("ERROR: game frame source unavailable (replayCapture nil/stalled) before HID probe; revive game/CE and rerun")
-          end
-          if hidErr == "FOCUS_BLOCKED" then
-            return cleanup("ERROR: focus blocked during HID probe (Supreme not foreground for >7s); focus game window and rerun")
-          end
-          return cleanup("ERROR: Pico HID dead and REC cache unavailable: " .. tostring(cerr))
-        end
+        return cleanup("ERROR: Pico unavailable and REC cache unavailable: " .. tostring(cerr))
       end
     else
-      if hidErr == "FRAME_UNAVAILABLE" then
-        return cleanup("ERROR: game frame source unavailable (replayCapture nil/stalled) before HID probe; revive game/CE and rerun")
-      end
-      if hidErr == "FOCUS_BLOCKED" then
-        return cleanup("ERROR: focus blocked during HID probe (Supreme not foreground for >7s); focus game window and rerun")
-      end
-      return cleanup("ERROR: Pico HID dead (GetAsyncKeyState never toggled) — replug Pico USB and rerun")
+      return cleanup("ERROR: Pico unavailable and REC cache fallback disabled")
     end
-  else
-    sleep(500)
-    pico.send(0x00)
-    sleep(200)
-  end
-else
-  if cachedRec then
-    log(string.format("REC cache already loaded (forced): count=%d start=%d", cachedRec.count, cachedRec.start))
-  elseif USE_REC_CACHE_ON_HID_FAIL then
-    local c, cerr = loadRecCache()
-    if c then
-      cachedRec = c
-      log(string.format("REC cache loaded without Pico: count=%d start=%d", c.count, c.start))
-      results[#results+1] = string.format("REC_CACHE: loaded count=%d start=%d reason=no_pico", c.count, c.start)
-    else
-      return cleanup("ERROR: Pico unavailable and REC cache unavailable: " .. tostring(cerr))
-    end
-  else
-    return cleanup("ERROR: Pico unavailable and REC cache fallback disabled")
   end
 end
 
 -- ============================================================================
 -- PHASE 1: BASELINE — REC with NO input (straight run)
 -- ============================================================================
-log("=== PHASE 1: BASELINE (no input) ===")
-initRec()
-
-local f5ok, f5frame = sendF5()
-if not f5ok then return cleanup("ERROR BASELINE F5: " .. tostring(f5frame)) end
-do
-  local okStable, msgStable = waitForFrameStabilized(20, 5000)
-  log(string.format("BASELINE frameStable=%s %s", tostring(okStable), tostring(msgStable)))
-end
-
--- Release all keys, ensure no Pico input
-pico.send(0x00)
-do
-  local okClr, msgClr = clearGameInputState()
-  log(string.format("BASELINE clearGameInputState=%s %s", tostring(okClr), tostring(msgClr)))
-end
-do
-  local neutralOk, gl, gr = waitForNeutralLR(NEUTRAL_WAIT_MS)
-  log(string.format("BASELINE neutralLR=%s gaksL=0x%X gaksR=0x%X", tostring(neutralOk), gl or 0, gr or 0))
-end
-
-writeInteger(tasAddr, 1)  -- REC mode
-log(string.format("BASELINE REC started, frame=%d", getFrame()))
-
-if not waitForRecCount(MAX, BASELINE_REC_TIMEOUT_MS) then
-  writeInteger(tasAddr, 0)
-  return cleanup("ERROR: BASELINE REC did not reach " .. MAX .. " ticks")
-end
-writeInteger(tasAddr, 0)
-sleep(100)
-
--- Save baseline coords
 local baseX = {}
 local baseZ = {}
-local baseStartFrame = readInteger(tasAddr + 0x04) or 0
-for i = 0, MAX - 1 do
-  baseX[i] = readFloat(coordsAddr + i * 12) or 0
-  baseZ[i] = readFloat(coordsAddr + i * 12 + 8) or 0
-end
-local baseTravel = baseZ[MAX-1] - baseZ[0]
-results[#results+1] = string.format("BASELINE: travel=%.3f startFrame=%d", baseTravel, baseStartFrame)
-log(results[#results])
+local baseStartFrame = 0
+local baseTravel = 0
 
-if math.abs(baseTravel) < 5 then
-  return cleanup(table.concat(results, "\n") .. "\nERROR: Player barely moved in baseline")
+if not CACHE_PLAY_ONLY then
+  log("=== PHASE 1: BASELINE (no input) ===")
+  initRec()
+
+  local f5ok, f5frame = sendF5()
+  if not f5ok then return cleanup("ERROR BASELINE F5: " .. tostring(f5frame)) end
+  do
+    local okStable, msgStable = waitForFrameStabilized(20, 5000)
+    log(string.format("BASELINE frameStable=%s %s", tostring(okStable), tostring(msgStable)))
+  end
+
+  -- Release all keys, ensure no Pico input
+  pico.send(0x00)
+  do
+    local okClr, msgClr = clearGameInputState()
+    log(string.format("BASELINE clearGameInputState=%s %s", tostring(okClr), tostring(msgClr)))
+  end
+  do
+    local neutralOk, gl, gr = waitForNeutralLR(NEUTRAL_WAIT_MS)
+    log(string.format("BASELINE neutralLR=%s gaksL=0x%X gaksR=0x%X", tostring(neutralOk), gl or 0, gr or 0))
+  end
+
+  writeInteger(tasAddr, 1)  -- REC mode
+  log(string.format("BASELINE REC started, frame=%d", getFrame()))
+
+  if not waitForRecCount(MAX, BASELINE_REC_TIMEOUT_MS) then
+    writeInteger(tasAddr, 0)
+    return cleanup("ERROR: BASELINE REC did not reach " .. MAX .. " ticks")
+  end
+  writeInteger(tasAddr, 0)
+  sleep(100)
+
+  -- Save baseline coords
+  baseStartFrame = readInteger(tasAddr + 0x04) or 0
+  for i = 0, MAX - 1 do
+    baseX[i] = readFloat(coordsAddr + i * 12) or 0
+    baseZ[i] = readFloat(coordsAddr + i * 12 + 8) or 0
+  end
+  baseTravel = baseZ[MAX-1] - baseZ[0]
+  results[#results+1] = string.format("BASELINE: travel=%.3f startFrame=%d", baseTravel, baseStartFrame)
+  log(results[#results])
+
+  if math.abs(baseTravel) < 5 then
+    return cleanup(table.concat(results, "\n") .. "\nERROR: Player barely moved in baseline")
+  end
+else
+  results[#results+1] = "BASELINE: skipped (cache play only)"
+  log(results[#results])
 end
 
 -- ============================================================================
@@ -1507,6 +1846,15 @@ do
     end
     prev = m
   end
+end
+
+if CACHE_PLAY_ONLY then
+  for i = 0, MAX - 1 do
+    baseX[i] = recX[i] or 0
+    baseZ[i] = recZ[i] or 0
+  end
+  baseStartFrame = recStartFrame
+  baseTravel = (recZ[MAX-1] or 0) - (recZ[0] or 0)
 end
 
 rebuildSource = tonumber(rawget(_G, "FT_PLAY_EVENT_REBUILD_SOURCE")) or 0
@@ -1845,14 +2193,18 @@ end
 
 -- Check BASELINE vs RECORD X divergence (steering must change path)
 local maxBaseVsRecX = 0
-for i = 0, MAX - 1 do
-  if baseZ[i] ~= 0 and recZ[i] ~= 0 then
-    local dx = math.abs(recX[i] - baseX[i])
-    if dx > maxBaseVsRecX then maxBaseVsRecX = dx end
+if not CACHE_PLAY_ONLY then
+  for i = 0, MAX - 1 do
+    if baseZ[i] ~= 0 and recZ[i] ~= 0 then
+      local dx = math.abs(recX[i] - baseX[i])
+      if dx > maxBaseVsRecX then maxBaseVsRecX = dx end
+    end
   end
+  results[#results+1] = string.format("STEER_CHECK: baseVsRec_maxDeltaX=%.3f STEERING=%s",
+    maxBaseVsRecX, maxBaseVsRecX > 1.0 and "YES" or "NO")
+else
+  results[#results+1] = "STEER_CHECK: skipped (cache play only)"
 end
-results[#results+1] = string.format("STEER_CHECK: baseVsRec_maxDeltaX=%.3f STEERING=%s",
-  maxBaseVsRecX, maxBaseVsRecX > 1.0 and "YES" or "NO")
 log(results[#results])
 
 local function applyPlayEdgeShift(shift)
@@ -2159,6 +2511,11 @@ if playEventShift ~= 0 or
   log(results[#results])
 end
 
+local playEventUseRecMsgArgs = tonumber(rawget(_G, "FT_PLAY_EVENT_USE_REC_MSG_ARGS"))
+if playEventUseRecMsgArgs == nil and PLAY_INJECT_MODE == 12 and PLAY_INPUT_SOURCE == 2 then
+  playEventUseRecMsgArgs = 1
+end
+
 playEventCfg = {
   ld = tonumber(rawget(_G, "FT_PLAY_EVENT_DELAY_LDOWN")) or 0,
   lu = tonumber(rawget(_G, "FT_PLAY_EVENT_DELAY_LUP")) or 0,
@@ -2174,7 +2531,7 @@ playEventCfg = {
   applyRecState = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_REC_STATE")) or 0,
   applyRecCtlState = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_REC_CTL_STATE")) or 0,
   applyRecRawLRState = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_REC_RAW_LR")) or 0,
-  useRecMsgArgs = tonumber(rawget(_G, "FT_PLAY_EVENT_USE_REC_MSG_ARGS")) or 0,
+  useRecMsgArgs = playEventUseRecMsgArgs or 0,
   halfShift = tonumber(rawget(_G, "FT_PLAY_EVENT_HALF_SHIFT")) or 0,
   applyMaskDiOnly = tonumber(rawget(_G, "FT_PLAY_EVENT_APPLY_MASK_DI_ONLY")) or 0
 }
@@ -2426,7 +2783,10 @@ end
 -- ============================================================================
 log("=== PHASE 3: PLAYBACK (no Pico) ===")
 
--- F5 restart (need Pico for this)
+if CACHE_PLAY_ONLY then
+  results[#results+1] = "PLAY_F5: cache play only still restarts race for valid REC->PLAY comparison"
+  log(results[#results])
+end
 f5ok, f5frame = sendF5()
 if not f5ok then return cleanup(table.concat(results, "\n") .. "\nERROR PLAY F5: " .. tostring(f5frame)) end
 do
@@ -2435,8 +2795,8 @@ do
 end
 
 -- CLOSE PICO before playback — proves no Pico input during PLAY
-pico.send(0x00)
-pico.close()
+pcall(function() pico.send(0x00) end)
+pcall(function() pico.close() end)
 log("Pico CLOSED before playback")
 
 local playElapsed = 0
@@ -2519,6 +2879,10 @@ writeInteger(tasAddr + 0x5CC, -1) -- cycle_seq_last_replay_frame
 writeInteger(tasAddr + 0x5D0, 0)  -- cycle_seq_current
 writeInteger(tasAddr + 0x5E4, -1) -- loop_seq_last_replay_frame
 writeInteger(tasAddr + 0x5E8, 0)  -- loop_seq_current
+writeInteger(tasAddr + 0x600, 0)  -- mode12_carrier_posts
+writeInteger(tasAddr + 0x604, -1) -- mode12_carrier_last_frame
+writeInteger(tasAddr + 0x608, 0)  -- mode12_carrier_last_count
+writeInteger(tasAddr + 0x60C, 0)  -- mode12_last_wrapper_ctx
 if rawget(_G, "FT_PLAY_EVENT_DISABLE_DISPATCH") == true then
   writeInteger(tasAddr + 0x64, 0) -- disable source2 event dispatch; keep per-tick state path only
   writeInteger(tasAddr + 0x68, 0)
@@ -2665,19 +3029,25 @@ end
 
 -- Check PLAY vs BASELINE X divergence (playback must also differ from baseline)
 local maxPlayVsBaseX = 0
-for i = 0, (_G.__ftCompareTicks or MAX) - 1 do
-  local px = readFloat(playCoords + i * 12) or 0
-  if baseZ[i] ~= 0 and px ~= 0 then
-    local dx = math.abs(px - baseX[i])
-    if dx > maxPlayVsBaseX then maxPlayVsBaseX = dx end
+if not CACHE_PLAY_ONLY then
+  for i = 0, (_G.__ftCompareTicks or MAX) - 1 do
+    local px = readFloat(playCoords + i * 12) or 0
+    if baseZ[i] ~= 0 and px ~= 0 then
+      local dx = math.abs(px - baseX[i])
+      if dx > maxPlayVsBaseX then maxPlayVsBaseX = dx end
+    end
   end
 end
 
 local playFps = playElapsed > 0 and (_G.__ftCompareTicks or MAX) / playElapsed or 0
 results[#results+1] = string.format("PLAY: driftZ=%.9f driftX=%.6f firstDrift=%d %.0ffps(%.1fs)",
   maxDriftZ, maxDriftX, firstDrift, playFps, playElapsed)
-results[#results+1] = string.format("PLAY_VS_BASE: maxDeltaX=%.3f REPLAY_STEERED=%s",
-  maxPlayVsBaseX, maxPlayVsBaseX > 1.0 and "YES" or "NO")
+if not CACHE_PLAY_ONLY then
+  results[#results+1] = string.format("PLAY_VS_BASE: maxDeltaX=%.3f REPLAY_STEERED=%s",
+    maxPlayVsBaseX, maxPlayVsBaseX > 1.0 and "YES" or "NO")
+else
+  results[#results+1] = "PLAY_VS_BASE: skipped (cache play only)"
+end
 results[#results+1] = string.format(
   "CONFIG: rec(mode=%d source=%d) play(mode=%d source=%d self_capture=%s selfFromInput=%s recFirstMove=%d recFirstInputMove=%d recStart=%d startDelta=%d selfMoveDelta=%d lookAhead=%d edgeShift=%d edgeShiftCount=%d evDelay[Ld=%d Lu=%d Rd=%d Ru=%d altLd=%d split=%d seqOff=%d ignRed=%d forceDir=%d applyMask=%d applyMaskDiOnly=%d applyRec=%d applyRecCtl=%d applyRecRawLR=%d useRecArgs=%d halfShift=%d noEvDispatch=%s] rebuildSrc=%d steerEnabled=%s steerHoldMs=%d steerGapMs=%d neutralWaitMs=%d)",
   REC_INJECT_MODE, REC_INPUT_SOURCE, PLAY_INJECT_MODE, PLAY_INPUT_SOURCE,
@@ -3656,8 +4026,8 @@ if firstDrift >= 0 then
 
   local s, e = clampRange(firstDrift, firstDrift + 5)
   results[#results+1] = string.format(
-    "DRIFT_DIAG_STATE: recCount=%d playPos=%d playStart=%d lastReplay=%d lastPlayIdx=%d preMask=0x%02X postMask=0x%02X pumpΔ=%d cycleΔ=%d wmHits=%d wmEat=%d dirDn=%d dirUp=%d recDirDn=%d recDirUp=%d playDirectEntries=%d playDirectCalls=%d playTransSeen=%d fullwmRoute=%d fullwmEnter=%d fullwmMsgcapNull=%d caveLastIdx=%d caveLastMask=0x%02X caveLastLogMask=0x%02X cavePlaySrc=%d cavePrevExpected=0x%02X cavePrevMismatch=%d evCount=%d evPos=%d evMiss=%d preStage=%d pumpHits=%d postmsgCalls=%d preFlag=%d postInjected=%d",
-    rd(0x08), rd(0x0C), rd(0x38), rd(0x34), rd(0x44), rd(0xE4), rd(0xE8), rd(0xEC), rd(0xF0), rd(0xB8), rd(0xBC), rd(0xC0), rd(0xC4), rd(0xDC), rd(0xE0), rd(0xF8), rd(0xFC), rd(0x558), rd(0x55C), rd(0x560), rd(0x564), rd(0x568), rd(0x56C), rd(0x570), rd(0x574), rd(0x578), rd(0x57C), rd(0x64), rd(0x68), rd(0x78), rd(0x98), rd(0xA0), rd(0x504), rd(0x54), rd(0xD8)
+    "DRIFT_DIAG_STATE: recCount=%d playPos=%d playStart=%d lastReplay=%d lastPlayIdx=%d preMask=0x%02X postMask=0x%02X pumpΔ=%d cycleΔ=%d wmHits=%d wmEat=%d dirDn=%d dirUp=%d recDirDn=%d recDirUp=%d playDirectEntries=%d playDirectCalls=%d playTransSeen=%d fullwmRoute=%d fullwmEnter=%d fullwmMsgcapNull=%d caveLastIdx=%d caveLastMask=0x%02X caveLastLogMask=0x%02X cavePlaySrc=%d cavePrevExpected=0x%02X cavePrevMismatch=%d evCount=%d evPos=%d evMiss=%d preStage=%d pumpHits=%d postmsgCalls=%d preFlag=%d postInjected=%d mode12CarrierPosts=%d mode12CarrierFrame=%d mode12CarrierCount=%d",
+    rd(0x08), rd(0x0C), rd(0x38), rd(0x34), rd(0x44), rd(0xE4), rd(0xE8), rd(0xEC), rd(0xF0), rd(0xB8), rd(0xBC), rd(0xC0), rd(0xC4), rd(0xDC), rd(0xE0), rd(0xF8), rd(0xFC), rd(0x558), rd(0x55C), rd(0x560), rd(0x564), rd(0x568), rd(0x56C), rd(0x570), rd(0x574), rd(0x578), rd(0x57C), rd(0x64), rd(0x68), rd(0x78), rd(0x98), rd(0xA0), rd(0x504), rd(0x54), rd(0xD8), rd(0x600), rd(0x604), rd(0x608)
   )
   emitWindow("DRIFT_DIAG_WINDOW", s, e)
 
@@ -3721,12 +4091,12 @@ if firstDrift >= 0 then
 end
 
 -- Final verdict
-local steeringWorks = maxBaseVsRecX > 1.0
-local replaySteered = maxPlayVsBaseX > 1.0
 local zeroDrift = maxDriftZ < 0.001 and maxDriftX < 0.001
+local steeringVerdict = CACHE_PLAY_ONLY and "SKIP" or ((maxBaseVsRecX > 1.0) and "PASS" or "FAIL")
+local replaySteeredVerdict = CACHE_PLAY_ONLY and "SKIP" or ((maxPlayVsBaseX > 1.0) and "PASS" or "FAIL")
 results[#results+1] = string.format("VERDICT: steering=%s replay_steered=%s zero_drift=%s",
-  steeringWorks and "PASS" or "FAIL",
-  replaySteered and "PASS" or "FAIL",
+  steeringVerdict,
+  replaySteeredVerdict,
   zeroDrift and "PASS" or "FAIL")
 
 log(table.concat(results, "\n"))

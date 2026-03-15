@@ -303,7 +303,7 @@ def main [
   let loop_root = (script_dir | path expand)
   let drift_root = ($loop_root | path join ".." ".." | path expand)
   let repo_root = ($loop_root | path join ".." ".." ".." ".." | path expand)
-  let plan_file = ($drift_root | path join "docs" "full_drift_test_plan.md")
+  let plan_file = ($drift_root | path join "docs" "acceptance_criteria.md")
   let revive_script = ($repo_root | path join "skills" "revive-supreme" "scripts" "revive-supreme.nu")
   let prompt_file = (
     if ($prompt_file | str trim) == "" {

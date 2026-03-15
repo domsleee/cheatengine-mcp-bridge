@@ -1,19 +1,32 @@
-[2026-03-08 01:18:31 cpu=25.406] TAS symbols missing; loading TAS-ui.lua to install caves/symbols
-[2026-03-08 01:18:37 cpu=31.617] TAS symbols ready: tasState=0x4CA0000 replayCapture=0xED40044
-[2026-03-08 01:18:37 cpu=31.617] PICO: opened COM7
-[2026-03-08 01:18:37 cpu=31.852] PICO HID alive on COM7
-[2026-03-08 01:18:38 cpu=32.558] === PHASE 1: BASELINE (no input) ===
-[2026-03-08 01:18:38 cpu=32.645] sendF5() frameBefore=4154
-[2026-03-08 01:18:38 cpu=32.645] focusGame() fg=7670858 game=23988940
-[2026-03-08 01:18:39 cpu=33.034]   sendF5 attempt 1: sent soft WM F5 (frame=4154)
-[2026-03-08 01:18:41 cpu=35.045]   sendF5 attempt 1: frameAfter=4154
-[2026-03-08 01:18:44 cpu=38.304]   sendF5 attempt 1: game not responding (frame=4154)
-[2026-03-08 01:18:44 cpu=38.304] focusGame() fg=23988940 game=23988940
-[2026-03-08 01:18:44 cpu=38.511]   sendF5 attempt 2: sent soft WM F5 (frame=4154)
-[2026-03-08 01:18:46 cpu=40.519]   sendF5 attempt 2: frameAfter=4154
-[2026-03-08 01:18:49 cpu=43.777]   sendF5 attempt 2: game not responding (frame=4154)
-[2026-03-08 01:18:49 cpu=43.777] focusGame() fg=23988940 game=23988940
-[2026-03-08 01:18:50 cpu=43.999]   sendF5 attempt 3: sent soft WM F5 (frame=4154)
-[2026-03-08 01:18:52 cpu=46.014]   sendF5 attempt 3: frameAfter=4154
-[2026-03-08 01:18:55 cpu=49.272]   sendF5 attempt 3: game not responding (frame=4154)
-[2026-03-08 01:18:55 cpu=49.273] CLEANUP: ERROR BASELINE F5: F5 did not restart (frame=4154 after 3 attempts, was 4154)
+[2026-03-15 17:20:26 cpu=232.739] PLAY refreshTasWindowHooks hwnd=854052 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-15 17:20:26 cpu=232.739] focusGame() fg=854052 game=854052
+[2026-03-15 17:20:26 cpu=233.080] FRAME startup=true startup live via replayCapture ptr=0xAE71510 frame=23895->23929 mode=0
+[2026-03-15 17:20:26 cpu=233.081] PICO: opened COM7
+[2026-03-15 17:20:26 cpu=233.315] PICO HID alive on COM7
+[2026-03-15 17:20:27 cpu=234.021] === PHASE 1: BASELINE (no input) ===
+[2026-03-15 17:20:27 cpu=234.115] PLAY refreshTasWindowHooks hwnd=854052 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-15 17:20:27 cpu=234.115] focusGame() fg=854052 game=854052
+[2026-03-15 17:20:27 cpu=234.444] sendF5 precheck=true preF5 live via replayCapture ptr=0xAE71510 frame=24032->24066 mode=0
+[2026-03-15 17:20:27 cpu=234.444] sendF5() frameBefore=24066
+[2026-03-15 17:20:27 cpu=234.444] focusGame() fg=854052 game=854052
+[2026-03-15 17:20:28 cpu=234.602] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-15 17:20:28 cpu=234.602] sendF5: restart hooks temporarily unhooked
+[2026-03-15 17:20:28 cpu=234.609]   sendF5 attempt 1: sent keybd_event F5 (frame=24082)
+[2026-03-15 17:20:29 cpu=236.124] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-15 17:20:29 cpu=236.124] sendF5: caves rehooked
+[2026-03-15 17:20:32 cpu=239.255]   sendF5 attempt 1: frameAfter=24520
+[2026-03-15 17:20:32 cpu=239.365] focusGame() fg=854052 game=854052
+[2026-03-15 17:20:32 cpu=239.537] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-15 17:20:32 cpu=239.537] sendF5: restart hooks temporarily unhooked
+[2026-03-15 17:20:32 cpu=239.545]   sendF5 attempt 2: sent keybd_event F5 (frame=24576)
+[2026-03-15 17:20:34 cpu=241.049] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-15 17:20:34 cpu=241.049] sendF5: caves rehooked
+[2026-03-15 17:20:37 cpu=244.153]   sendF5 attempt 2: frameAfter=25011
+[2026-03-15 17:20:37 cpu=244.263] focusGame() fg=854052 game=854052
+[2026-03-15 17:20:37 cpu=244.434] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-15 17:20:37 cpu=244.434] sendF5: restart hooks temporarily unhooked
+[2026-03-15 17:20:37 cpu=244.442]   sendF5 attempt 3: sent keybd_event F5 (frame=25065)
+[2026-03-15 17:20:39 cpu=245.947] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-15 17:20:39 cpu=245.947] sendF5: caves rehooked
+[2026-03-15 17:20:42 cpu=249.078]   sendF5 attempt 3: frameAfter=25503
+[2026-03-15 17:20:42 cpu=249.188] CLEANUP: ERROR BASELINE F5: F5 did not restart (frame=25540 after 3 attempts, was 24066)

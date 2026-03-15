@@ -11,11 +11,11 @@ It is meant to answer four questions quickly:
 3. Which `tasState` fields and logs each subsystem reads/writes?
 4. Which parts are understood vs still need live verification?
 
-This is intentionally narrower than `full_drift_test_plan.md`.
+This is intentionally narrower than `acceptance_criteria.md`.
 
 ## Canonical Sources
 
-- Harness spec and research log: `full_drift_test_plan.md`
+- Acceptance contract: `acceptance_criteria.md`
 - Goal and current branch: `goal_and_branch.md`
 - Game/runtime model: `game_runtime_model.md`
 - Control-surface map: `tas_state_map.md`

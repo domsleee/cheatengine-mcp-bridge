@@ -165,6 +165,14 @@
 //   +0x5E4 DWORD loop_seq_last_replay_frame (internal, Supreme.exe+0x55980 wrapper-call frame)
 //   +0x5E8 DWORD loop_seq_current (internal, wrapper-call ordinal within replay frame)
 //   +0x5EC DWORD play_ev_apply_mask_di_only (0=full applymask writes DI+action+eff, 1=DI keyboard buffer only)
+//   +0x5F0 DWORD PeekMessageA ptr    (used by inject_mode=8 post-PostMessage pump)
+//   +0x5F4 DWORD TranslateMessage ptr (used by inject_mode=8 post-PostMessage pump)
+//   +0x5F8 DWORD DispatchMessageA ptr (used by inject_mode=8 post-PostMessage pump)
+//   +0x5FC DWORD diag_cave2_pump_iterations (inject_mode=8: message pump iterations in Cave 2)
+//   +0x600 DWORD mode12_carrier_posts (total WM_NULL carrier posts queued for mode12)
+//   +0x604 DWORD mode12_carrier_last_frame (dedup guard for mode12 carrier queue, FFFFFFFF=none)
+//   +0x608 DWORD mode12_carrier_last_count (last carrier count queued for mode12)
+//   +0x60C DWORD mode12_last_wrapper_ctx (saved non-null Win32+1B40 ctx from wrapper site)
 //   +0xA000 rec_event_log (16 bytes/event:
 //        +0x00 u16 offset
 //        +0x02 u16 dispatchSeq
@@ -215,7 +223,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26030703
+  dd 26031501
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -921,8 +929,6 @@ label(tr_play_skip_coords)
 label(tr_play_di_store)
 label(tr_play_eff_store)
 label(tr_play_act_store)
-label(tr_play_latch_now)
-label(tr_play_check_move)
 label(tr_play_latch_done)
 label(tr_play_frame0)
 label(tr_play_frame_cur)
@@ -959,6 +965,10 @@ label(tr_play_event_call_down)
 label(tr_play_event_direct_restore)
 label(tr_play_event_update_mask)
 label(tr_play_event_mask_up)
+label(tr_play_mode12_queue_scan)
+label(tr_play_mode12_queue_scan_done)
+label(tr_play_mode12_queue_post_loop)
+label(tr_play_mode12_fallback)
 label(tr_play_changed_runtime)
 label(tr_play_changed_done)
 label(tr_pm_skip_left)
@@ -974,6 +984,11 @@ label(tr_pm_down_up)
 label(tr_pm_jump_up)
 label(tr_pm_shift_up)
 label(tr_pm_have_mask)
+label(tr_pm_pump_loop)
+label(tr_pm_pump_done)
+label(tr_play_ev_pm_pump_loop)
+label(tr_play_ev_pm_pump_done)
+label(tr_play_ev_pm_pump_skip)
 label(tr_pm_end_release)
 label(tr_pm_rel_right)
 label(tr_pm_rel_up)
@@ -1000,6 +1015,13 @@ tasRecordCave:
   call dword ptr [tasState+514]       // tasState+0x514 = &SetForegroundWindow
   mov dword ptr [tasState+510], 0     // clear request
 tr_focus_done:
+
+  // Early bail-out: in IDLE mode (0), skip rpObj dereferences.
+  // During F5 restart, Cave 1 writes ecx→replayCapture but ecx may point to
+  // freed memory.  Dereferencing [rpObj+84] without the game's SEH installed
+  // (we replaced the prologue that installs it) would crash the game thread.
+  cmp dword ptr [tasState], 0
+  je tr_done
 
   // Replay ptr captured by Cave 1
   mov eax, [replayCapture]
@@ -1041,34 +1063,13 @@ tr_play_mode:
   mov [tasState+34], ebx
 
   // Latch playback-start frame.
-  // Movement-detection alignment (self-capture mode):
-  //   +0x48 = FFFFFFFF -> capture initial Z from current frame, wait for change
-  //   +0x48 = 0        -> disabled, simple latch
-  //   +0x48 = other    -> anchor captured, compare current Z
+  // First-input-transition anchor: latch play_start_frame immediately on
+  // the first PLAY tick. Both REC and PLAY now align on input log index 0
+  // = first frame, removing the non-deterministic Z-position detection
+  // that caused REC/PLAY frame anchor misalignment (14/18 evMiss).
   cmp dword ptr [tasState+38], FFFFFFFF
   jne tr_play_latch_done
-  cmp dword ptr [tasState+48], 0
-  je tr_play_latch_now
-  cmp dword ptr [tasState+48], FFFFFFFF
-  jne tr_play_check_move
-  // Self-capture: grab initial Z on first playback tick
-  mov ecx, [ebp+100]
-  mov [tasState+48], ecx
-  mov [tasState+B4], ecx          // diag: captured anchor Z
-  mov [tasState+34], ebx          // diag: replay frame at anchor capture
-  jmp tr_done
-tr_play_check_move:
-  // Compare current Z to captured anchor Z
-  mov ecx, [ebp+100]
-  cmp ecx, [tasState+48]
-  je tr_done                      // still at initial position, keep waiting
-  // Movement detected! Latch play_start = replay_frame - rec_first_move
-  mov ecx, ebx
-  sub ecx, [tasState+4C]
-  mov [tasState+38], ecx
-  jmp tr_play_latch_done
-tr_play_latch_now:
-  mov [tasState+38], ebx
+  mov [tasState+38], ebx            // play_start_frame = current replay_frame
 tr_play_latch_done:
 
   // Map current replay frame to TAS index using latched playback-start frame.
@@ -1317,9 +1318,68 @@ tr_play_skip_coords:
   cmp dword ptr [tasState+30], #12
   jne tr_play_event_mode
   cmp dword ptr [tasState+5B4], 0
-  je tr_done
+  je @f
   call tr_play_event_applymask_state
+@@:
+  mov eax, [tasState+34]
+  cmp eax, [tasState+5E4]
+  je tr_done
+  mov edx, [tasState+568]             // current playback index
+  mov ecx, [tasState+68]
+  cmp ecx, [tasState+64]
+  jae tr_done
+  mov edi, ecx
+  shl edi, 4
+  lea edi, [tasState+edi+A000]
+  movzx esi, word ptr [edi]           // next raw event offset
+  cmp esi, edx
+  jbe tr_play_mode12_fallback         // current/late event: rescue via Cave 2
+  lea ebx, [edx+1]                    // next playback index (next replay frame)
+  cmp esi, ebx
+  ja tr_done
+  cmp dword ptr [tasState+10], 0
+  je tr_done
+  cmp dword ptr [tasState+14], 0
+  je tr_done
+  inc eax                             // target replay frame for queued carrier(s)
+  cmp eax, [tasState+604]
+  je tr_done
+  mov [tasState+604], eax
+  xor esi, esi
+  mov edi, [tasState+68]
+tr_play_mode12_queue_scan:
+  cmp edi, [tasState+64]
+  jae tr_play_mode12_queue_scan_done
+  mov ecx, edi
+  shl ecx, 4
+  lea eax, [tasState+ecx+A000]
+  movzx ecx, word ptr [eax]
+  cmp ecx, ebx
+  ja tr_play_mode12_queue_scan_done
+  movzx ecx, byte ptr [tasRecEventLoopSeqLog+edi]
+  cmp ecx, esi
+  jbe @f
+  mov esi, ecx
+@@:
+  inc edi
+  jmp tr_play_mode12_queue_scan
+tr_play_mode12_queue_scan_done:
+  inc esi                             // loop ordinal N needs N+1 wrapper calls
+  mov [tasState+608], esi
+tr_play_mode12_queue_post_loop:
+  push 0                              // lParam
+  push 0                              // wParam
+  push 0                              // WM_NULL
+  push dword ptr [tasState+10]        // hWnd
+  call dword ptr [tasState+14]        // PostMessageA
+  inc dword ptr [tasState+600]
+  dec esi
+  jnz tr_play_mode12_queue_post_loop
   jmp tr_done
+tr_play_mode12_fallback:
+  movzx ecx, byte ptr [tasRecEventLoopSeqLog+ecx]
+  mov [tasState+5E8], ecx
+  jmp tr_play_event_mode
 @@:
 
   // inject_mode=8: generic mask-transition PostMessage from Cave 2.
@@ -1449,15 +1509,6 @@ tr_play_changed_done:
   jmp tr_play_apply_fullwm
 
 tr_play_event_mode:
-  cmp dword ptr [tasState+5C], 2
-  jne @f
-  cmp dword ptr [tasState+30], #12
-  jne @f
-  cmp dword ptr [tasState+5B4], 0
-  je tr_done
-  call tr_play_event_applymask_state
-  jmp tr_done
-@@:
   cmp dword ptr [tasState+5B4], 0
   je tr_play_event_loop
   call tr_play_event_applymask_state
@@ -1624,6 +1675,8 @@ tr_play_event_msg_ready:
   je tr_play_event_sendmsg
   cmp dword ptr [tasState+30], #11
   je tr_play_event_wrapmsg
+  cmp dword ptr [tasState+30], #12
+  je tr_play_event_wrapmsg
   cmp dword ptr [tasState+5B0], 0
   jne tr_play_event_direct
   mov ecx, [tasMsgCap]
@@ -1661,6 +1714,32 @@ tr_play_event_postmsg:
   mov dword ptr [tasState+5D4], 1
   call dword ptr [tasState+14]      // PostMessageA
   inc dword ptr [tasState+504]
+  // Post-PostMessage pump: process the just-posted event through WndProc
+  // before Cycle physics runs. Same pump logic as the mask-based path.
+  cmp dword ptr [tasState+5F0], 0
+  je tr_play_ev_pm_pump_skip
+  cmp dword ptr [tasState+5F8], 0
+  je tr_play_ev_pm_pump_skip
+  sub esp, 1C                        // MSG struct (28 bytes)
+  mov edi, esp
+tr_play_ev_pm_pump_loop:
+  push 1                             // PM_REMOVE
+  push 109                           // wMsgFilterMax
+  push 100                           // wMsgFilterMin (WM_KEYDOWN)
+  push dword ptr [tasState+10]       // hWnd
+  push edi                           // lpMsg
+  call dword ptr [tasState+5F0]      // PeekMessageA
+  test eax, eax
+  jz tr_play_ev_pm_pump_done
+  inc dword ptr [tasState+5FC]       // diag: pump iterations
+  push edi
+  call dword ptr [tasState+5F4]      // TranslateMessage
+  push edi
+  call dword ptr [tasState+5F8]      // DispatchMessageA
+  jmp tr_play_ev_pm_pump_loop
+tr_play_ev_pm_pump_done:
+  add esp, 1C                        // free MSG struct
+tr_play_ev_pm_pump_skip:
   mov edx, [tasState+7C]            // restore EDX
   jmp tr_play_event_update_mask
 tr_play_event_sendmsg:
@@ -1785,6 +1864,8 @@ tr_play_event_skip_dispatch:
   mov [tasPlayEventFrameLog+ecx*4], edx
   mov dl, [tasState+5D0]
   mov [tasPlayEventCycleLog+ecx], dl
+  mov dl, byte ptr [tasState+5E8]
+  mov [tasPlayEventLoopSeqLog+ecx], dl
   mov dl, [tasState+5C]
   mov [tasPlayEventSrcLog+ecx], dl
   mov dl, [tasState+30]
@@ -2862,6 +2943,36 @@ tr_pm_shift_up:
   inc dword ptr [tasState+504]
 tr_pm_skip_shift:
 
+  // -----------------------------------------------------------------------
+  // POST-POSTMESSAGE PUMP: process the just-posted keyboard messages through
+  // the full WndProc path BEFORE Cycle runs. In instant_play mode (-p),
+  // PeekMessage only runs inside Scene::Render (AFTER Cycle), so without
+  // this pump the PostMessage'd events would be 1 frame late.
+  // Filter: WM_KEYDOWN(0x100) through 0x109, game hWnd only.
+  // -----------------------------------------------------------------------
+  cmp dword ptr [tasState+5F0], 0     // PeekMessageA available?
+  je tr_done
+  cmp dword ptr [tasState+5F8], 0     // DispatchMessageA available?
+  je tr_done
+  sub esp, 1C                          // MSG structure (28 bytes = 7 DWORDs)
+  mov edi, esp
+tr_pm_pump_loop:
+  push 1                               // PM_REMOVE
+  push 109                             // wMsgFilterMax
+  push 100                             // wMsgFilterMin (WM_KEYDOWN)
+  push dword ptr [tasState+10]         // hWnd
+  push edi                             // lpMsg
+  call dword ptr [tasState+5F0]        // PeekMessageA
+  test eax, eax
+  jz tr_pm_pump_done
+  inc dword ptr [tasState+5FC]         // diag: pump iterations
+  push edi
+  call dword ptr [tasState+5F4]        // TranslateMessage
+  push edi
+  call dword ptr [tasState+5F8]        // DispatchMessageA
+  jmp tr_pm_pump_loop
+tr_pm_pump_done:
+  add esp, 1C
   jmp tr_done
 
 // Mode 8 end-of-playback release: post WM_KEYUP for all held keys
@@ -4091,6 +4202,10 @@ label(tp_m3_bw_shift_done)
 label(tp_m3_bw_done)
 label(tp_m3_end_release)
 label(tp_m3_end_finalize)
+label(tp_mode12_carrier_done)
+label(tp_mode12_carrier_scan)
+label(tp_mode12_carrier_scan_done)
+label(tp_mode12_carrier_post_loop)
 
 tasPumpCave:
   // Save pump's 'this' pointer for event queue flush from Cave 2.
@@ -4106,6 +4221,74 @@ tasPumpCave:
 
   mov dword ptr [tasState+54], 1    // flag: pre-pump injection phase
   mov dword ptr [tasState+5E0], 1   // stage: pre-pump
+
+  // Mode12 wrapper-site replay needs real message-loop opportunities before
+  // Cycle runs. Queue harmless WM_NULL carriers here so Handle_OS_Messages
+  // reaches Supreme.exe+0x55980 and the wrapper hook can consume due events
+  // from that safe context instead of falling back to Cave 2 mid-cycle.
+  cmp dword ptr [tasState], 2
+  jne tp_mode12_carrier_done
+  cmp dword ptr [tasState+5C], 2
+  jne tp_mode12_carrier_done
+  cmp dword ptr [tasState+30], #12
+  jne tp_mode12_carrier_done
+  cmp dword ptr [tasState+38], FFFFFFFF
+  je tp_mode12_carrier_done
+  cmp dword ptr [tasState+10], 0
+  je tp_mode12_carrier_done
+  cmp dword ptr [tasState+14], 0
+  je tp_mode12_carrier_done
+  mov eax, [replayCapture]
+  test eax, eax
+  je tp_mode12_carrier_done
+  mov ebx, [eax+14]                   // current replay frame
+  cmp ebx, [tasState+604]
+  je tp_mode12_carrier_done
+  mov eax, ebx
+  sub eax, [tasState+38]              // playback index
+  js tp_mode12_carrier_done
+  cmp eax, [tasState+08]
+  jae tp_mode12_carrier_done
+  mov edi, [tasState+68]              // play_event_pos
+  cmp edi, [tasState+64]
+  jae tp_mode12_carrier_done
+  mov ecx, edi
+  shl ecx, 4
+  lea edx, [tasState+ecx+A000]
+  movzx ecx, word ptr [edx]           // next event.frameOffset
+  cmp ecx, eax
+  ja tp_mode12_carrier_done
+  xor esi, esi
+tp_mode12_carrier_scan:
+  cmp edi, [tasState+64]
+  jae tp_mode12_carrier_scan_done
+  mov ecx, edi
+  shl ecx, 4
+  lea edx, [tasState+ecx+A000]
+  movzx ecx, word ptr [edx]
+  cmp ecx, eax
+  ja tp_mode12_carrier_scan_done
+  movzx ecx, byte ptr [tasRecEventLoopSeqLog+edi]
+  cmp ecx, esi
+  jbe @f
+  mov esi, ecx
+@@:
+  inc edi
+  jmp tp_mode12_carrier_scan
+tp_mode12_carrier_scan_done:
+  inc esi                            // loop ordinal N needs N+1 wrapper calls
+  mov [tasState+604], ebx
+  mov [tasState+608], esi
+tp_mode12_carrier_post_loop:
+  push 0                             // lParam
+  push 0                             // wParam
+  push 0                             // WM_NULL
+  push dword ptr [tasState+10]       // hWnd
+  call dword ptr [tasState+14]       // PostMessageA
+  inc dword ptr [tasState+600]
+  dec esi
+  jnz tp_mode12_carrier_post_loop
+tp_mode12_carrier_done:
 
   // Pre-pump injection path:
   //  - mode 4 (legacy test mode)
@@ -5557,6 +5740,9 @@ label(tlwEventUpdateMask)
 label(tlwEventMaskUp)
 label(tlwEventPushLiveArgs)
 label(tlwEventPushArgsDone)
+label(tlwEventDispatch)
+label(tlwEventNoLiveCtx)
+label(tlwEventUseSavedCtx)
 label(tlwEventNoCtx)
 label(tlwEventNoLiveMsg)
 label(tlwEventMsgCopied)
@@ -5565,6 +5751,10 @@ label(tlwEventNoReplayFrame)
 label(tlwEventFrameStored)
 label(tlwLoopSeqSame)
 label(tlwLoopSeqDone)
+label(tlwDispatchCore)
+label(tlwDispatchDone)
+label(tlwCycleAssist)
+label(tlwCycleAssistKeep)
 
 Supreme.exe+55980:
   jmp tasMsgLoopCave
@@ -5578,6 +5768,18 @@ tasMsgLoopCave:
   mov [tasWrapCallScratch+24], eax
   mov [tasWrapCallScratch+28], esi        // loop object, [esi+04] is wrapper ctx
   mov [tasWrapCallScratch+2C], edx        // live MSG*
+  test esi, esi
+  je @f
+  mov eax, [esi+04]
+  test eax, eax
+  je @f
+  mov [tasState+60C], eax                 // retain last valid wrapper ctx for carrier WM_NULLs
+@@:
+  // Skip replayCapture dereference in IDLE mode (mode=0).
+  // During F5 restart Cave 1 writes ecx→replayCapture but ecx may point to
+  // freed memory, causing an AV before any SEH handler is installed.
+  cmp dword ptr [tasState], 0
+  je tlwLoopSeqDone
   mov eax, [replayCapture]
   test eax, eax
   je tlwLoopSeqDone
@@ -5600,26 +5802,80 @@ tlwLoopSeqDone:
   push eax
   pushfd
   pushad
+  mov dword ptr [tasWrapCallScratch+30], 0
+  call tlwDispatchCore
+
+tlwInjectDone:
+  mov dword ptr [tasState+80], 0
+  mov dword ptr [tasState+5E0], 0
+  popad
+  popfd
+  pop eax
+  test al, al
+  jne tlwJump5599C
+  jmp Supreme.exe+55986
+tlwJump5599C:
+  jmp Supreme.exe+5599C
+
+tlwCycleAssist:
+  mov ecx, [tasState+68]
+  cmp ecx, [tasState+64]
+  jae @f
+  mov edx, ecx
+  shl edx, 4
+  add edx, tasState
+  add edx, A000
+  movzx edx, word ptr [edx]
+  cmp edx, [tasState+568]
+  ja @f
+  mov eax, [tasState+34]                    // current replay frame from Cave 2
+  cmp eax, [tasState+5E4]
+  je @f
+  push dword ptr [tasState+5E8]
+  push dword ptr [tasState+5E4]
+  push dword ptr [tasState+68]
+  mov [tasState+5E4], eax
+  mov dword ptr [tasState+5E8], 0
+  mov dword ptr [tasWrapCallScratch+30], 1
+  pushfd
+  pushad
+  call tlwDispatchCore
+  popad
+  popfd
+  mov dword ptr [tasWrapCallScratch+30], 0
+  mov eax, [tasState+68]
+  cmp eax, [esp]
+  jne tlwCycleAssistKeep
+  mov eax, [esp+4]
+  mov [tasState+5E4], eax
+  mov eax, [esp+8]
+  mov [tasState+5E8], eax
+tlwCycleAssistKeep:
+  add esp, 0C
+@@:
+  ret
+
+tlwDispatchCore:
 
   cmp dword ptr [tasState], 2
-  jne tlwInjectDone
+  jne tlwDispatchDone
   cmp dword ptr [tasState+5C], 2
-  jne tlwInjectDone
+  jne tlwDispatchDone
   cmp dword ptr [tasState+30], #12
-  jne tlwInjectDone
+  jne tlwDispatchDone
   cmp dword ptr [tasState+38], FFFFFFFF
-  je tlwInjectDone
+  je tlwDispatchDone
 
   mov eax, [replayCapture]
   test eax, eax
-  je tlwInjectDone
+  je tlwDispatchDone
   mov eax, [eax+14]                       // current replay frame
   mov [tasState+34], eax
   sub eax, [tasState+38]                  // playback index
-  js tlwInjectDone
+  js tlwDispatchDone
   mov [tasState+568], eax
   cmp eax, [tasState+08]
-  jae tlwInjectDone
+  jae tlwDispatchDone
 
   cmp dword ptr [tasState+5B4], 0
   je tlwEventLoop
@@ -5629,7 +5885,7 @@ tlwEventLoop:
   mov eax, [tasState+568]
   mov ecx, [tasState+68]                  // play_event_pos
   cmp ecx, [tasState+64]                  // rec_event_count
-  jae tlwInjectDone
+  jae tlwDispatchDone
   movzx ebx, byte ptr [tasRecEventLoopSeqLog+ecx]
   inc dword ptr [tasPlayEventGateSeenLog+ecx*4]
   mov [tasPlayEventGateNeedLoopLog+ecx], bl
@@ -5637,24 +5893,11 @@ tlwEventLoop:
   mov [tasPlayEventGateHaveLoopLog+ecx], dl
   cmp dword ptr [tasState+5E8], ebx
   jae @f
-  // Gate failed: HAVE < NEED.  If this event was already skipped at least once
-  // (WM_NULL post didn't generate the needed ordinal), force-dispatch now.
-  cmp dword ptr [tasPlayEventGateSkipLog+ecx*4], 0
-  jne @f
-  // First-time skip: post a WM_NULL to generate another message-loop iteration.
-  // The loop at Supreme.exe+0x55920 will PeekMessage/GetMessage the WM_NULL,
-  // call ebx (wrapper), and our hook fires again with incremented ordinal.
+  // Gate failed: HAVE < NEED.  Pre-pump WM_NULL carrier posts are responsible
+  // for creating additional wrapper-call opportunities in this replay frame.
+  // Do not synthesize them inline here; keep dispatch in the real wrapper path.
   inc dword ptr [tasPlayEventGateSkipLog+ecx*4]
-  cmp dword ptr [tasState+14], 0
-  je tlwInjectDone
-  cmp dword ptr [tasState+10], 0
-  je tlwInjectDone
-  push 0                                  // lParam = 0
-  push 0                                  // wParam = 0
-  push 0                                  // uMsg = WM_NULL (0x0000)
-  push dword ptr [tasState+10]            // hWnd
-  call dword ptr [tasState+14]            // PostMessageA
-  jmp tlwInjectDone
+  jmp tlwDispatchDone
 @@:
   shl ecx, 4                              // *16 bytes/event
   mov edx, ecx
@@ -5736,7 +5979,7 @@ tlwEventDupUpPrevCalc:
   inc edi
 tlwEventDupUpDone:
   cmp edi, eax
-  ja tlwInjectDone
+  ja tlwDispatchDone
   jb tlwEventLate
   cmp dword ptr [tasState+598], 1
   jne @f
@@ -5834,16 +6077,27 @@ tlwEventPushLiveArgs:
   push dword ptr [tasWrapCallScratch+24]
   push dword ptr [tasWrapCallScratch+20]
 tlwEventPushArgsDone:
-  mov ecx, [tasWrapCallScratch+28]
+  xor ecx, ecx
+  mov eax, [tasWrapCallScratch+28]
+  test eax, eax
+  je tlwEventNoLiveCtx
+  mov eax, [eax+04]
+  test eax, eax
+  cmovnz ecx, eax
+tlwEventNoLiveCtx:
+tlwEventUseSavedCtx:
+  mov eax, [tasMsgCap]
   test ecx, ecx
-  je tlwEventNoCtx
-  mov ecx, [ecx+04]
+  cmovz ecx, eax
+  mov eax, [tasState+60C]
   test ecx, ecx
-  jne @f
+  cmovz ecx, eax
+  test ecx, ecx
+  db 75 08                           // jnz short tlwEventDispatch
 tlwEventNoCtx:
   add esp, 08
   jmp tlwEventSkipDispatch
-@@:
+tlwEventDispatch:
   mov edx, tasWrapCallScratch
   mov dword ptr [tasState+80], 1
   mov dword ptr [tasState+5E0], 5
@@ -5904,20 +6158,11 @@ tlwEventFrameStored:
   call tr_play_event_applymask_state
 @@:
   cmp dword ptr [tasState+59C], 0
-  jne tlwInjectDone
+  jne tlwDispatchDone
   jmp tlwEventLoop
 
-tlwInjectDone:
-  mov dword ptr [tasState+80], 0
-  mov dword ptr [tasState+5E0], 0
-  popad
-  popfd
-  pop eax
-  test al, al
-  jne tlwJump5599C
-  jmp Supreme.exe+55986
-tlwJump5599C:
-  jmp Supreme.exe+5599C
+tlwDispatchDone:
+  ret
 
 
 // ============================================================================

@@ -13,7 +13,7 @@ This is based on:
 
 - `tasks/TAS-caves.asm`
 - `tasks/TAS-ui.lua`
-- `full_drift_test_plan.md`
+- `acceptance_criteria.md`
 - reverse-engineering notes in `tasks/archive/`
 
 Some sections are high-confidence from repo code/comments.
