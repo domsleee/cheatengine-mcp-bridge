@@ -8,6 +8,7 @@ The folder is split by role so the root stays focused on runnable harness code.
 
 - root `*.lua` files: active harnesses, regression runners, and drift utilities
 - `docs/`: stable spec, current branch notes, system/runtime models, and decision history
+- `investigations/`: bounded question files and the Codex runner for deep-dive passes
 - `experiments/`: side workflows and autonomous tooling that are not the source of truth
 - `data/`: generated CSV datasets
 - `logs/`: run logs and experiment session logs
@@ -18,11 +19,20 @@ Shared utilities that are still used outside drift work remain at `tasks/`, nota
 ## Core Docs
 
 - `tasks/drift-fix/docs/goal_and_branch.md`
+- `tasks/drift-fix/docs/acceptance_criteria.md`
 - `tasks/drift-fix/docs/system_map.md`
 - `tasks/drift-fix/docs/game_runtime_model.md`
 - `tasks/drift-fix/docs/tas_state_map.md`
 - `tasks/drift-fix/docs/decision_log.md`
-- `tasks/drift-fix/docs/full_drift_test_plan.md`
+
+## Investigations
+
+`tasks/drift-fix/investigations/` is the bounded-question workflow for deeper passes on specific unknowns.
+
+- Numbered files like `1-wrapper-path-vs-mode12.md` define one question at a time.
+- Each file keeps its own `# Todo`, `# Results`, `# Conclusion`, and `# Next Questions`.
+- `99-next-steps.md` is reserved for the final synthesis pass after the numbered investigations run.
+- `run_investigations.nu` executes the numbered files sequentially via the current non-interactive Codex CLI path.
 
 ## Experiments
 
