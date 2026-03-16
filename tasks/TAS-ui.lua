@@ -27,7 +27,7 @@ if tasForm then pcall(function() tasForm.destroy() end) end
 tasForm = nil
 
 -- Cleanup stale Pico serial handles from previous dofile() (prevents COM port leaks)
-if _picoF5 then pcall(function() _picoF5.close() end); _picoF5 = nil end
+if _G._picoF5 then pcall(function() _G._picoF5.close() end); _G._picoF5 = nil end
 if _G._picoSerial then pcall(function() _G._picoSerial.close() end); _G._picoSerial = nil end
 
 -- ============================================================================
@@ -72,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26031501
+local TAS_CAVE_VERSION = 0x26031623
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -284,6 +284,9 @@ if tasInputLog == 0 then error("tasInputLog symbol not found after cave install"
 local postMsgAddr = getAddress("user32.PostMessageA")
 local sendMsgAddr = getAddress("user32.SendMessageA")
 local hwnd = findWindow(nil, "Supreme Snowboarding")
+if not hwnd or hwnd == 0 then
+  hwnd = findWindow(nil, "Supreme Snowboarding Copyright (C) 1999 by Housemarque, Inc.")
+end
 if not hwnd or hwnd == 0 then hwnd = findWindow("Supreme", nil) end
 
 -- Write hwnd and PostMessageA to tasState for the cave
@@ -297,6 +300,9 @@ writeInteger(tasState + 0x510, 0)  -- no focus request pending
 -- Store GetAsyncKeyState address for Cave 2 REC mode 6 source 0
 local gaksAddr = getAddress("user32.GetAsyncKeyState")
 writeInteger(tasState + 0x534, gaksAddr)
+-- Force PLAY mode-6 to call BB3B10 observer directly (force_direct=2)
+-- 0=fullwm(+1830), 1=direct(+3940/+3980, wrong args), 2=BB3B10 direct
+writeInteger(tasState + 0x5B0, 2)
 -- Store message pump function pointers for inject_mode=8 post-PostMessage pump
 local peekMsgAddr = getAddress("user32.PeekMessageA")
 writeInteger(tasState + 0x5F0, peekMsgAddr)
@@ -310,6 +316,10 @@ writeInteger(tasState + 0x608, 0)  -- mode12_carrier_last_count
 writeInteger(tasState + 0x60C, 0)  -- mode12_last_wrapper_ctx
 writeInteger(tasState + 0x5D8, 0)  -- play_ev_use_rec_msg_args
 writeInteger(tasState + 0x520, 0)  -- force fixed ticks OFF at load (enabled when REC/PLAY starts)
+writeInteger(tasState + 0x648, 0)  -- tick_replay_mode OFF at load
+writeInteger(tasState + 0x530, 0)  -- tick_log_index reset
+writeInteger(tasState + 0x650, 0)  -- cave5_last_esi
+writeInteger(tasState + 0x654, 0)  -- tick_override_next (budget)
 writeInteger(tasState + 0x30, TAS_POSTMSG_PLAYBACK and 8 or (TAS_PURE_BUFWRITE and 6 or 2))   -- inject_mode: 8=PostMsg, 6=pure bufwrite, 2=full WinMsg
 writeInteger(tasState + 0x500, TAS_POSTMSG_LOOKAHEAD)  -- mode-8 lookAhead
 writeInteger(tasState + 0x34, -1)  -- last replay frame gate
@@ -438,7 +448,7 @@ local function focusGame()
   return getForegroundWindow() == hwnd
 end
 
-local _picoF5 = nil  -- lazily opened Pico serial for F5
+_G._picoF5 = _G._picoF5 or nil  -- lazily opened Pico serial for F5 (global for cleanup across reloads)
 local _restartHookSites = nil
 
 local function buildRestartHookSiteTable()
@@ -503,7 +513,7 @@ local function sendF5()
   end
 
   -- Open Pico lazily (try configured port first, then nearby ports)
-  if not _picoF5 then
+  if not _G._picoF5 then
     local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
     local opened = false
     -- Avoid probing likely console CDC ports (commonly +1 from data port).
@@ -516,16 +526,18 @@ local function sendF5()
       end
     end
     if not opened then return false, "Pico open failed on COM" .. PICO_COM_PORT .. " and nearby" end
-    _picoF5 = pico
+    _G._picoF5 = pico
   end
 
-  -- Health-check COM handle (safe: only reopens file handle, no USB ops)
-  if not _picoF5.ensureAlive() then
-    return false, "Pico COM dead — replug USB"
+  -- COM-only health check (no HID probe — it presses LEFT which can interfere).
+  -- If COM is dead, try to reopen. If HID is dead, sendF5 will fail to restart and retry.
+  if not _G._picoF5.isAlive() then
+    local port = _G._picoF5.comPort or PICO_COM_PORT
+    local reopened = _G._picoF5.open(port)
+    if not reopened or not _G._picoF5.isAlive() then
+      return false, "Pico COM dead — replug USB"
+    end
   end
-
-  -- Skip isHidAlive check here — it presses LEFT which can interfere.
-  -- If HID is dead, sendF5 will simply fail to restart and retry.
 
   local restartRehookDelayMs = 1500
   for attempt = 1, 3 do
@@ -535,7 +547,7 @@ local function sendF5()
     local hooksSuspended = suspendRestartHooks()
 
     -- Send F5
-    _picoF5.sendF5()
+    _G._picoF5.sendF5()
     local rc = safeAddr("replayCapture")
     if rc and rc ~= 0 then
       writeInteger(rc, 0)
@@ -708,10 +720,10 @@ local function waitForRestart(callback)
       end
 
       -- Release Pico COM port so external steering tools can use it during REC
-      if _picoF5 then
-        pcall(function() _picoF5.send(0x00) end)  -- release all keys
-        pcall(function() _picoF5.close() end)
-        _picoF5 = nil
+      if _G._picoF5 then
+        pcall(function() _G._picoF5.send(0x00) end)  -- release all keys
+        pcall(function() _G._picoF5.close() end)
+        _G._picoF5 = nil
       end
 
       -- Wait for frame to advance past initial transient
@@ -788,13 +800,18 @@ btnRec.OnClick = function()
   writeInteger(tasState + 0x604, -1) -- mode12_carrier_last_frame reset
   writeInteger(tasState + 0x608, 0) -- mode12_carrier_last_count reset
   writeInteger(tasState + 0x60C, 0) -- mode12_last_wrapper_ctx reset
+  writeInteger(tasState + 0x620, 0) -- rec_prepump_gaks_mask reset
 
-  -- Clear replayCapture so Cave 1 picks up fresh pointer after restart
+  -- Clear replay pointers so sendF5 doesn't read stale frame data
+  writeInteger(tasState + 0x2C, 0)  -- cave replay ptr
+  writeInteger(tasState + 0x1C, 0)  -- cave player ptr
   local rc = safeAddr("replayCapture")
   if rc and rc ~= 0 then writeInteger(rc, 0) end
 
   releaseAllKeys()
-  writeInteger(tasState + 0x520, 0)  -- natural tick rate (zero drift proven at natural speed)
+  writeInteger(tasState + 0x520, 0)  -- fft OFF (proven zero-drift config)
+  writeInteger(tasState + 0x530, 0)  -- tick_log_index reset
+  writeInteger(tasState + 0x648, 0)  -- tick_replay_mode OFF (fft=0 means natural ticks)
   waitForRestart(function(_frame)
     writeInteger(tasState + 0x00, 1)      -- mode = RECORDING
     lblStatus.Caption = "Status: RECORDING"
@@ -816,6 +833,7 @@ btnStop.OnClick = function()
   releaseAllKeys()
   writeInteger(tasState + 0x00, 0)  -- mode = OFF
   writeInteger(tasState + 0x520, 0)  -- force fixed ticks OFF
+  writeInteger(tasState + 0x648, 0)  -- tick_replay_mode OFF
   -- Clear replayCapture so Cave 1 picks up a fresh pointer (avoids stale deref)
   local rc = safeAddr("replayCapture")
   if rc and rc ~= 0 then writeInteger(rc, 0) end
@@ -855,23 +873,9 @@ btnPlay.OnClick = function()
     return
   end
 
-  local playInjectMode = 2
-  local playInputSource = TAS_22P_INPUT_SOURCE
-  if TAS_HW_HID_PLAYBACK then
-    playInjectMode = 7
-    playInputSource = 0
-  elseif TAS_POSTMSG_PLAYBACK then
-    playInjectMode = 8
-    playInputSource = 0  -- buffer sample for symmetric recording
-  elseif TAS_PURE_BUFWRITE then
-    playInjectMode = 6
-    playInputSource = 0  -- buffer sample for symmetric read/write
-  elseif TAS_BUFWRITE_PLAYBACK then
-    playInjectMode = 3
-  elseif TAS_MODE5_DIAG_PLAYBACK then
-    playInjectMode = 1
-    playInputSource = 5
-  end
+  -- Proven zero-drift config (SSB-21 acceptance test)
+  local playInjectMode = 6   -- pure buffer write
+  local playInputSource = 0  -- DI buffer sample
 
   resetMaxDrift()
 
@@ -916,7 +920,8 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0x604, -1) -- mode12_carrier_last_frame reset
   writeInteger(tasState + 0x608, 0)  -- mode12_carrier_last_count reset
   writeInteger(tasState + 0x60C, 0)  -- mode12_last_wrapper_ctx reset
-  writeInteger(tasState + 0x5D8, (playInjectMode == 12 and playInputSource == 2) and 1 or 0)
+  writeInteger(tasState + 0x5D8, 1)  -- use_rec_msg_args (proven zero-drift config)
+  writeInteger(tasState + 0x5B0, 2)  -- force_direct=2 (BB3B10 observer calls during PLAY)
   writeInteger(tasState + 0x508, chkPosLock.Checked and 1 or 0)  -- position lock (Cave 4)
   writeInteger(tasState + 0x50C, 0)  -- poslock diag counter reset
 
@@ -931,13 +936,17 @@ btnPlay.OnClick = function()
     end
   end
 
-  -- First-input-transition anchor: cave now latches play_start_frame
-  -- immediately (no Z-movement detection). rec_first_move kept for diagnostics.
-  writeInteger(tasState + 0x48, 0)             -- anchor_z_bits disabled
+  -- self_capture=false: use fixed start frame from REC (proven zero-drift config)
+  local recStartFrame = readInteger(tasState + 0x04) or 0
+  writeInteger(tasState + 0x38, recStartFrame) -- fixed play_start_frame from REC
+  writeInteger(tasState + 0x48, 0)             -- anchor_z_bits disabled (no self-capture)
   writeInteger(tasState + 0x4C, recFirstMove)  -- rec_first_move (diagnostic only)
 
   -- Refresh hwnd/PostMessage in case they changed
   local h = findWindow(nil, "Supreme Snowboarding")
+  if not h or h == 0 then
+    h = findWindow(nil, "Supreme Snowboarding Copyright (C) 1999 by Housemarque, Inc.")
+  end
   if not h or h == 0 then h = findWindow("Supreme", nil) end
   hwnd = h
   writeInteger(tasState + 0x10, hwnd)
@@ -945,67 +954,36 @@ btnPlay.OnClick = function()
   writeInteger(tasState + 0x518, getAddress("user32.SendMessageA"))
   tasPlayCoords = safeAddr("tasPlayCoords") or 0
 
-  -- Clear replayCapture so Cave 1 picks up fresh pointer after restart
+  -- Clear replay pointers so sendF5 doesn't read stale frame data
+  writeInteger(tasState + 0x2C, 0)  -- cave replay ptr
+  writeInteger(tasState + 0x1C, 0)  -- cave player ptr
   local rc = safeAddr("replayCapture")
   if rc and rc ~= 0 then writeInteger(rc, 0) end
 
-  -- Mode 7: open Pico serial before starting playback
-  if playInjectMode == 7 then
-    if not PICO_COM_PORT then
-      lblStatus.Caption = "Status: ERROR - set PICO_COM_PORT first"
-      return
-    end
-    local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
-    local ok, err = pico.open(PICO_COM_PORT)
-    if not ok then
-      -- Try auto-recovery before giving up
-      if not pico.ensureAlive() then
-        lblStatus.Caption = "Status: ERROR - Pico unresponsive: " .. tostring(err)
-        return
-      end
-    end
-    _G._picoSerial = pico
-    pico.releaseAll()
+  -- Close Pico serial before playback (proven zero-drift config: Pico closed during PLAY)
+  if _G._picoSerial then
+    pcall(function() _G._picoSerial.releaseAll() end)
+    pcall(function() _G._picoSerial.close() end)
+    _G._picoSerial = nil
   end
 
   releaseAllKeys()
-  writeInteger(tasState + 0x520, 0)  -- natural tick rate (zero drift proven at natural speed)
+  writeInteger(tasState + 0x520, 0)  -- fft OFF (proven zero-drift config)
+  writeInteger(tasState + 0x530, 0)  -- tick_log_index reset
+  writeInteger(tasState + 0x648, 0)  -- tick_replay_mode OFF (fft=0 means natural ticks)
   waitForRestart(function(_frame)
+    -- Arm-wait: wait for frame to reach recStartFrame before enabling PLAY
+    if recStartFrame > 0 then
+      local deadline = os.clock() + 10  -- 10s timeout
+      while os.clock() < deadline do
+        local _, _, curFrame = getPlayerAndFrame()
+        if curFrame and curFrame >= recStartFrame then break end
+        sleep(10)
+      end
+    end
     writeInteger(tasState + 0x34, -1)     -- process first frame immediately
     writeInteger(tasState + 0x00, 2)      -- mode = PLAYBACK
-    if playInjectMode == 7 then
-      lblStatus.Caption = "Status: PLAYING (HID mode 7)"
-      -- Start Pico polling timer: 10ms (100Hz) watches frame advances
-      _G._picoPlayTimer = createTimer(nil)
-      _G._picoPlayTimer.Interval = 10
-      _G._picoLastPos = -1
-      _G._picoPlayTimer.OnTimer = function()
-        local ok3, err3 = pcall(function()
-          local m = readInteger(tasState + 0x00) or 0
-          if m ~= 2 then
-            if _G._picoSerial then _G._picoSerial.releaseAll() end
-            _G._picoPlayTimer.Enabled = false
-            return
-          end
-          local pos = readInteger(tasState + 0x0C) or 0
-          if pos ~= _G._picoLastPos then
-            _G._picoLastPos = pos
-            local cnt = readInteger(tasState + 0x08) or 0
-            if pos < cnt then
-              local mask = readBytes(tasInputLog + pos, 1) or 0
-              _G._picoSerial.send(mask)
-            else
-              _G._picoSerial.releaseAll()
-            end
-          end
-        end)
-        if not ok3 then print("[pico] timer error: " .. tostring(err3)) end
-      end
-    elseif TAS_MODE5_DIAG_PLAYBACK then
-      lblStatus.Caption = "Status: PLAYING (mode5 diag)"
-    else
-      lblStatus.Caption = "Status: PLAYING"
-    end
+    lblStatus.Caption = "Status: PLAYING"
   end)
 end
 
@@ -1223,6 +1201,7 @@ tasTimer.OnTimer = function()
       if crashDetect_stallCount >= CRASH_STALL_THRESHOLD then
         writeInteger(tasState + 0x00, 0) -- force mode OFF
         writeInteger(tasState + 0x520, 0) -- force fixed ticks OFF
+        writeInteger(tasState + 0x648, 0) -- tick_replay_mode OFF
         if _G._picoSerial then pcall(function() _G._picoSerial.releaseAll() end) end
         local recCount = readInteger(tasState + 0x08) or 0
         if mode == 1 then
