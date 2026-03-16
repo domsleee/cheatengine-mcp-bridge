@@ -162,10 +162,16 @@ function PicoSerial.isHidAlive()
   return false
 end
 
--- Reopen a stale COM handle.
--- Returns true if COM port is writable after reopen.
+-- Reopen a stale COM handle. Tries reopen first, then softReconnect.
+-- Returns true if COM port is writable and HID is alive after recovery.
 function PicoSerial.ensureAlive()
-  if PicoSerial.isAlive() then return true end
+  if PicoSerial.isAlive() then
+    -- COM works — but is HID alive too?
+    if PicoSerial.isHidAlive() then return true end
+    -- COM alive but HID dead — try soft reconnect
+    picoLog("ensureAlive: COM alive but HID dead, trying softReconnect")
+    return PicoSerial.softReconnect()
+  end
 
   local port = PicoSerial.comPort
   if not port then
@@ -176,21 +182,119 @@ function PicoSerial.ensureAlive()
   picoLog("ensureAlive: COM handle dead, reopening")
   local ok = PicoSerial.open(port)
   if ok and PicoSerial.isAlive() then
-    picoLog("ensureAlive: recovered via reopen")
-    return true
+    picoLog("ensureAlive: COM recovered via reopen")
+    if PicoSerial.isHidAlive() then
+      picoLog("ensureAlive: HID also alive")
+      return true
+    end
+    -- COM works but HID dead — try soft reconnect
+    picoLog("ensureAlive: HID dead after reopen, trying softReconnect")
+    return PicoSerial.softReconnect()
   end
 
-  -- Do NOT auto-hardReset here. In practice it often leaves HID dead
-  -- even when COM re-enumerates, requiring a physical replug anyway.
-  picoLog("ensureAlive: reopen failed; physical replug required")
+  -- COM can't reopen — try soft reconnect anyway (may still reach Pico)
+  picoLog("ensureAlive: reopen failed, trying softReconnect as last resort")
+  return PicoSerial.softReconnect()
+end
+
+-- Soft USB reconnect: sends 0xFD to Pico, which toggles D+ pullup to
+-- simulate a physical unplug/replug. Host sees real disconnect/reconnect
+-- and fully re-enumerates USB HID. COM port stays on the same number.
+-- This is the primary HID recovery method — no physical replug needed.
+function PicoSerial.softReconnect()
+  picoLog("softReconnect: sending 0xFD")
+
+  if PicoSerial.handle then
+    local ok = pcall(function()
+      PicoSerial.handle:write(string.char(0xFD))
+      PicoSerial.handle:flush()
+    end)
+    if not ok then
+      picoLog("softReconnect: send failed, trying fresh open")
+      pcall(function() PicoSerial.handle:close() end)
+      PicoSerial.handle = nil
+      local port = PicoSerial.comPort
+      if port then
+        local h = io.open("\\\\.\\COM" .. tostring(port), "wb")
+        if h then
+          pcall(function()
+            h:write(string.char(0xFD))
+            h:flush()
+            h:close()
+          end)
+        end
+      end
+    end
+  else
+    local port = PicoSerial.comPort
+    if port then
+      local h = io.open("\\\\.\\COM" .. tostring(port), "wb")
+      if h then
+        pcall(function()
+          h:write(string.char(0xFD))
+          h:flush()
+          h:close()
+        end)
+      end
+    end
+  end
+
+  -- Close handle — USB disconnects during this period
+  if PicoSerial.handle then
+    pcall(function() PicoSerial.handle:close() end)
+    PicoSerial.handle = nil
+  end
+
+  -- Wait for USB disconnect + re-enumeration (D+ toggle ~300ms + enum ~2s)
+  picoLog("softReconnect: waiting for USB re-enumeration")
+  sleep(4000)
+
+  -- Reopen on same port (soft reconnect preserves port number)
+  local port = PicoSerial.comPort
+  if not port then return false end
+
+  local ok = PicoSerial.open(port)
+  if ok then
+    picoLog("softReconnect: reopened on COM" .. tostring(port))
+    sleep(500)  -- let HID stack settle
+    if PicoSerial.isHidAlive() then
+      picoLog("softReconnect: HID alive — full recovery!")
+      sleep(300)
+      PicoSerial.send(0x00)
+      sleep(100)
+      return true
+    else
+      picoLog("softReconnect: COM works but HID still dead")
+    end
+  end
+
+  -- Try nearby ports as fallback
+  for tryPort = port - 2, port + 2 do
+    if tryPort > 0 and tryPort ~= port then
+      ok = PicoSerial.open(tryPort)
+      if ok then
+        picoLog("softReconnect: found Pico on COM" .. tostring(tryPort))
+        PicoSerial.comPort = tryPort
+        if PicoSerial.isHidAlive() then
+          picoLog("softReconnect: HID alive on COM" .. tostring(tryPort))
+          sleep(300)
+          PicoSerial.send(0x00)
+          sleep(100)
+          return true
+        end
+      end
+    end
+  end
+
+  picoLog("softReconnect: failed")
   return false
 end
 
--- Hardware reset: sends 0xFE to Pico, causing microcontroller.reset().
--- This triggers full USB re-enumeration (equivalent to physical replug).
+-- Hardware reset: sends 0xFE with D+ pullup disconnect before MCU reset.
+-- More aggressive than softReconnect — resets all CircuitPython state.
 -- COM port may change number after reset — tries original port first.
 function PicoSerial.hardReset()
-  picoLog("hardReset: sending 0xFE")
+  picoLog("hardReset: sending 0xFE (D+ disconnect + MCU reset)")
 
   -- Try to send reset command on current handle (may be stale)
   if PicoSerial.handle then
@@ -215,7 +319,7 @@ function PicoSerial.hardReset()
     end
   end
 
-  -- Wait for USB re-enumeration (typically 3-5 seconds)
+  -- Wait for USB re-enumeration (D+ disconnect + MCU reset + boot)
   picoLog("hardReset: waiting for USB re-enumeration")
   sleep(5000)
 

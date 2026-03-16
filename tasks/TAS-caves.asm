@@ -235,7 +235,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26031623
+  dd 26031624
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -4193,7 +4193,7 @@ tr_rec_m6_bb3b10_down_call:
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_rec_m6_bb3b10_skip_down:
-  // JUMP (bit 4, keyIndex=0x49)
+  // JUMP (bit 4, keyIndex=0x31)
   test edi, 10
   jz tr_rec_m6_bb3b10_skip_jump
   inc dword ptr [tasState+644]
@@ -4206,11 +4206,11 @@ tr_rec_m6_bb3b10_skip_down:
 @@:
   push 0
 tr_rec_m6_bb3b10_jump_call:
-  push 49                               // keyIndex = JUMP
+  push 31                               // keyIndex = 0x31 (49 decimal = JUMP/CTRL)
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_rec_m6_bb3b10_skip_jump:
-  // SHIFT (bit 5, keyIndex=0x36)
+  // SHIFT (bit 5, keyIndex=0x24)
   test edi, 20
   jz tr_rec_m6_bb3b10_skip_shift
   inc dword ptr [tasState+644]
@@ -4223,7 +4223,7 @@ tr_rec_m6_bb3b10_skip_jump:
 @@:
   push 0
 tr_rec_m6_bb3b10_shift_call:
-  push 36                               // keyIndex = SHIFT
+  push 24                               // keyIndex = 0x24 (36 decimal = SHIFT)
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_rec_m6_bb3b10_skip_shift:

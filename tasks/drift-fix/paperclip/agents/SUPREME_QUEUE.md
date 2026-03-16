@@ -14,15 +14,37 @@ This company uses a manager/worker queue for live Supreme Snowboarding runtime w
 - Do not assign the next live runtime issue until the current one is done or explicitly handed back.
 - Treat `revive-supreme`, Cheat Engine MCP, and the game process as a shared exclusive resource.
 
-## Runtime Sequence
+## Runtime Sequence (ALL COMPLETE)
 
-Advance the runtime queue in this order:
+All queue items are done. Zero-drift TAS pipeline is validated and locked.
 
-1. `SSB-2` -- Validate and lock zero-drift recording pipeline
-2. `SSB-4` -- Record a complete TAS run of the snowboarding course
-3. `SSB-5` -- Optimize TAS route for fastest completion time
-4. `SSB-6` -- Build automated agent loop for TAS iteration
-5. `SSB-7` -- Produce final TAS submission artifact
+1. `SSB-2` -- Validate and lock zero-drift recording pipeline (DONE)
+2. `SSB-16` -- Complete tas_state_map.md control surface reference (DONE)
+3. `SSB-17` -- Align harness defaults to mode12/source2 + useRecArgs=1 (DONE)
+4. `SSB-18` -- CE-backed verification of mode12 wrapper chain (DONE)
+5. `SSB-10` -- Run acceptance REC/PLAY test without force_fixed_tick (DONE)
+
+Final result: SSB-19 (subtask of SSB-2) achieved zero drift with steering via BB3B10 observer gate (Cave 1D).
+Build v0x26031621, maxDriftX=0.000, maxDriftZ=0.000.
+
+## Acceptance Gate (fft=OFF) — COMPLETE
+
+1. `SSB-20` -- Investigate tick determinism without force_fixed_tick (DONE)
+   - Finding: fft=OFF is already deterministic. Tick log budget is unnecessary.
+2. `SSB-21` -- Run three-phase acceptance test with steering (DONE)
+   - Config: fft=0, tick_replay_mode=0, inject_mode=6, force_direct=2, self_capture=false, Pico HID
+   - Result: steering=PASS, replay_steered=PASS, zero_drift=PASS (driftZ=0.000000000, driftX=0.000000)
+   - Key: self_capture=false enables arm-wait gate for exact frame synchronization
+
+## Productionization
+
+3. `SSB-24` -- Align TAS-ui.lua REC/PLAY buttons to proven zero-drift config (DONE)
+4. `SSB-26` -- Verify that TAS-UI rec + play has zero drift (DONE)
+   - 2776 frames, 15 steering transitions, full overlap
+   - maxDriftX=0.000, maxDriftZ=0.000
+   - Config: inject_mode=6, fft=0, force_direct=2, input_source=0, self_capture=false, use_rec_msg_args=1
+
+**All productionization complete.** The zero-drift TAS pipeline is fully verified end-to-end via TAS-UI buttons.
 
 ## Founding Engineer Rules
 

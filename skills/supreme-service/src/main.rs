@@ -13,7 +13,7 @@ use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows::Win32::System::Threading::{
     CreateProcessAsUserW, CREATE_NEW_CONSOLE, PROCESS_INFORMATION, STARTUPINFOW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWMINNOACTIVE;
 use windows_service::service::{
     ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl, ServiceExitCode,
     ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
@@ -282,7 +282,8 @@ fn launch_ce_in_user_session(cmd_line: &str) -> Result<u32, String> {
         let mut si = STARTUPINFOW {
             cb: std::mem::size_of::<STARTUPINFOW>() as u32,
             lpDesktop: windows::core::PWSTR(desktop.as_ptr() as *mut _),
-            wShowWindow: SW_SHOW.0 as u16,
+            dwFlags: windows::Win32::System::Threading::STARTF_USESHOWWINDOW,
+            wShowWindow: SW_SHOWMINNOACTIVE.0 as u16,
             ..Default::default()
         };
         let mut pi = PROCESS_INFORMATION::default();

@@ -7,8 +7,31 @@ import usb_hid
 import usb_cdc
 import time
 import microcontroller
+import memorymap
 from adafruit_hid.keyboard import Keyboard
 from adafruit_hid.keycode import Keycode
+
+# RP2350 USB device register access for D+ pullup control.
+# Clearing the PULLUP_EN bit in SIE_CTRL is electrically identical to
+# unplugging the USB cable — the host sees a real disconnect event.
+# SIE_CTRL is at USBCTRL_REGS_BASE (0x50110000) + 0x4C, PULLUP_EN = bit 16.
+_USB_REGS = memorymap.AddressRange(start=0x50110000, length=0x100)
+_SIE_CTRL_OFFSET = 0x4C
+_PULLUP_EN_BIT = 16
+
+def _usb_disconnect_reconnect():
+    """Pull D+ low (disconnect), wait, pull D+ high (reconnect).
+    Host sees a real unplug/replug cycle and fully re-enumerates."""
+    # Read current SIE_CTRL value (4 bytes, little-endian)
+    raw = _USB_REGS[_SIE_CTRL_OFFSET:_SIE_CTRL_OFFSET + 4]
+    val = int.from_bytes(raw, "little")
+    # Clear PULLUP_EN — host sees disconnect
+    val_off = val & ~(1 << _PULLUP_EN_BIT)
+    _USB_REGS[_SIE_CTRL_OFFSET:_SIE_CTRL_OFFSET + 4] = val_off.to_bytes(4, "little")
+    time.sleep(0.3)  # let host process disconnect
+    # Set PULLUP_EN — host sees new device, re-enumerates
+    val_on = val | (1 << _PULLUP_EN_BIT)
+    _USB_REGS[_SIE_CTRL_OFFSET:_SIE_CTRL_OFFSET + 4] = val_on.to_bytes(4, "little")
 
 kbd = Keyboard(usb_hid.devices)
 # Use DATA port only (binary-safe). Never consume commands from console CDC:
@@ -41,9 +64,25 @@ while True:
             cmd = data[-1]
             last_rx_time = time.monotonic()
 
-            if cmd == 0xFE:
-                # Hardware reset: full USB re-enumeration (equivalent to replug)
+            if cmd == 0xFD:
+                # Soft USB reconnect: toggle D+ pullup to simulate unplug/replug.
+                # Recovers dead HID without full MCU reset. COM port reopens on
+                # same port number. Takes ~2s total (disconnect + re-enumeration).
                 kbd.release_all()
+                current_mask = 0
+                _usb_disconnect_reconnect()
+                # After reconnect, TinyUSB re-enumerates. Reinit keyboard.
+                time.sleep(2)  # let host finish enumeration
+                kbd = Keyboard(usb_hid.devices)
+                serial = usb_cdc.data
+                continue
+
+            if cmd == 0xFE:
+                # Hard reset: D+ pullup disconnect then full MCU reset.
+                # More aggressive than 0xFD — resets all CircuitPython state.
+                kbd.release_all()
+                _usb_disconnect_reconnect()
+                time.sleep(0.2)
                 microcontroller.reset()
                 # never reached
 

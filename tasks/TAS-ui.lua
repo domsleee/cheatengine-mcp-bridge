@@ -72,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26031623
+local TAS_CAVE_VERSION = 0x26031624
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then

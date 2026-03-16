@@ -1,0 +1,4 @@
+recStart=20418
+recCount=2891
+realTicks=4055
+renderFrames=6662

@@ -18,6 +18,7 @@ local REG_MAX_TICKS = tonumber(rawget(_G, "FT_REG_MAX_TICKS")) or 420
 local REG_REPLAY_REPEATS = tonumber(rawget(_G, "FT_REG_REPLAY_REPEATS")) or 2
 local DEFAULT_HOLD_TICKS = tonumber(rawget(_G, "FT_REG_HOLD_TICKS")) or 56
 local DEFAULT_GAP_TICKS = tonumber(rawget(_G, "FT_REG_GAP_TICKS")) or 0
+local REG_BRANCH = tostring(rawget(_G, "FT_REG_BRANCH") or "mode12")
 
 local function slog(msg)
   local f = io.open(LOG_PATH, "a")
@@ -131,24 +132,39 @@ local function parseProfile(text)
   }
 end
 
-local function chooseStructuralCfg(profile)
+local function chooseStructuralCfg(profile, branchOverride)
+  local branch = branchOverride or "mode12"
+  if branch == "mode10" then
+    local cfg = {
+      FT_PLAY_INJECT_MODE = 10,
+      FT_PLAY_USE_SELF_CAPTURE = true,
+      FT_SELF_CAPTURE_FROM_INPUT = false,
+      FT_PLAY_ARM_WAIT_FRAME = false,
+      FT_PLAY_EVENT_SHIFT = 2,
+      FT_PLAY_EVENT_USE_REC_MSG_ARGS = 0,
+    }
+    local reason = "mode10_sync_wm_shift2"
+    if (profile.leftDnUpSame or 0) == 0 and
+       (profile.rightDnUpSame or 0) == 0 and
+       (profile.seqNonZeroCount or 0) == 0 then
+      cfg.FT_PLAY_EVENT_SHIFT_LEFT_DOWN = 2
+      cfg.FT_PLAY_EVENT_SHIFT_LEFT_UP = 1
+      cfg.FT_PLAY_EVENT_SHIFT_RIGHT_DOWN = 2
+      cfg.FT_PLAY_EVENT_SHIFT_RIGHT_UP = 2
+      reason = "mode10_sync_wm_shift2_lu1"
+    end
+    return cfg, reason
+  end
+  -- mode12 (primary investigation branch)
   local cfg = {
-    FT_PLAY_INJECT_MODE = 10,
+    FT_PLAY_INJECT_MODE = 12,
     FT_PLAY_USE_SELF_CAPTURE = true,
     FT_SELF_CAPTURE_FROM_INPUT = false,
     FT_PLAY_ARM_WAIT_FRAME = false,
-    FT_PLAY_EVENT_SHIFT = 2,
+    FT_PLAY_EVENT_SHIFT = 0,
+    FT_PLAY_EVENT_USE_REC_MSG_ARGS = 1,
   }
-  local reason = "base_sync_wm_shift2"
-  if (profile.leftDnUpSame or 0) == 0 and
-     (profile.rightDnUpSame or 0) == 0 and
-     (profile.seqNonZeroCount or 0) == 0 then
-    cfg.FT_PLAY_EVENT_SHIFT_LEFT_DOWN = 2
-    cfg.FT_PLAY_EVENT_SHIFT_LEFT_UP = 1
-    cfg.FT_PLAY_EVENT_SHIFT_RIGHT_DOWN = 2
-    cfg.FT_PLAY_EVENT_SHIFT_RIGHT_UP = 2
-    reason = "base_sync_wm_shift2_lu1"
-  end
+  local reason = "mode12_wrapper_useRecArgs"
   return cfg, reason
 end
 
@@ -158,7 +174,7 @@ local function applyBaseCfg(cachePath, steps)
   _G.FT_REC_INPUT_SOURCE = 1
   _G.FT_PLAY_INPUT_SOURCE = 2
   _G.FT_REC_INJECT_MODE = 1
-  _G.FT_PLAY_INJECT_MODE = 10
+  _G.FT_PLAY_INJECT_MODE = 12
   _G.FT_PLAY_EVENT_AUTO_PROFILE = false
   _G.FT_PLAY_EVENT_SHIFT_AUTO = false
   _G.FT_PLAY_EVENT_SHIFT_AUTO_DIR = false
@@ -173,7 +189,7 @@ local function applyBaseCfg(cachePath, steps)
   _G.FT_STEER_TICK_SCHEDULE = steps
   _G.FT_USE_REC_CACHE_ON_HID_FAIL = false
   _G.FT_ALLOW_HID_UNVERIFIED = false
-  _G.FT_PLAY_EVENT_SHIFT = 2
+  _G.FT_PLAY_EVENT_SHIFT = 0
   _G.FT_PLAY_EVENT_SHIFT_LEFT = nil
   _G.FT_PLAY_EVENT_SHIFT_RIGHT = nil
   _G.FT_PLAY_EVENT_SHIFT_LEFT_DOWN = nil
@@ -195,7 +211,7 @@ local function applyBaseCfg(cachePath, steps)
   _G.FT_PLAY_EVENT_APPLY_REC_STATE = 0
   _G.FT_PLAY_EVENT_APPLY_REC_CTL_STATE = 0
   _G.FT_PLAY_EVENT_APPLY_REC_RAW_LR = 0
-  _G.FT_PLAY_EVENT_USE_REC_MSG_ARGS = 0
+  _G.FT_PLAY_EVENT_USE_REC_MSG_ARGS = 1
   _G.FT_PLAY_EVENT_DISABLE_DISPATCH = false
   _G.FT_FORCE_FIXED_TICK = 0
   _G.FT_FORCE_FIXED_TICK_REC = 0
@@ -239,7 +255,7 @@ local CASES = rawget(_G, "FT_REG_CASES") or {
 }
 
 writeCsvHeader()
-slog(string.format("REGRESSION_START cases=%d replayRepeats=%d maxTicks=%d", #CASES, REG_REPLAY_REPEATS, REG_MAX_TICKS))
+slog(string.format("REGRESSION_START cases=%d replayRepeats=%d maxTicks=%d branch=%s", #CASES, REG_REPLAY_REPEATS, REG_MAX_TICKS, REG_BRANCH))
 
 local summary = {}
 
@@ -253,7 +269,7 @@ for i = 1, #CASES do
   local liveOut = runHarness(cachePath, steps, false, nil)
   local profile = parseProfile(liveOut)
   local liveDx, liveDz, liveZero = parseVerdict(liveOut)
-  local replayCfg, replayReason = chooseStructuralCfg(profile)
+  local replayCfg, replayReason = chooseStructuralCfg(profile, REG_BRANCH)
 
   local replayPasses = 0
   local replayRuns = {}

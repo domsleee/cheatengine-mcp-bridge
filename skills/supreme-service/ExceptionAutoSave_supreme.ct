@@ -2,63 +2,22 @@
 <CheatTable CheatEngineTableVersion="46">
   <CheatEntries/>
   <UserdefinedSymbols/>
-  <LuaScript>local BRIDGE = [[C:\Users\user\git\cheatengine-mcp-bridge\MCP_Server\ce_mcp_bridge.lua]]
+  <LuaScript>dofile("C:\Users\[]\git\cheatengine-mcp-bridge\tasks\TAS-ui.lua")
 
-print("[supreme.ct] Script starting...")
+-- Set acceptance config
+FT_REC_INJECT_MODE = 6
+FT_REC_INPUT_SOURCE = 0
+FT_PLAY_INJECT_MODE = 6
+FT_PLAY_INPUT_SOURCE = 0
+FT_FORCE_FIXED_TICK = 0
+FT_PLAY_EVENT_FORCE_DIRECT = 2
+FT_PLAY_EVENT_USE_REC_MSG_ARGS = 1
+FT_STEER_ENABLED = true
+FT_F5_PICO_ONLY = true
+FT_PLAY_USE_SELF_CAPTURE = false
+FT_MAX_TICKS = 500
 
-local function tryAttach()
-  local pl = createStringlist()
-  getProcessList(pl)
-  local count = stringlist_getCount(pl)
-  print("[supreme.ct] Process list has " .. count .. " entries")
-  for i = 0, count - 1 do
-    local entry = stringlist_getString(pl, i)
-    if entry and entry:lower():find("supreme") then
-      print("[supreme.ct] Found match: [" .. entry .. "]")
-    end
-  end
-  object_destroy(pl)
-
-  -- Try direct openProcess by name
-  print("[supreme.ct] Trying openProcess('Supreme.exe')...")
-  local pid = getProcessIDFromProcessName("Supreme.exe")
-  if pid and pid ~= 0 then
-    print("[supreme.ct] Got PID: " .. pid)
-    openProcess(pid)
-    return true
-  else
-    print("[supreme.ct] getProcessIDFromProcessName returned: " .. tostring(pid))
-    return false
-  end
-end
-
-local function loadBridge()
-  local f, err = loadfile(BRIDGE)
-  if f then
-    f()
-    print("[supreme.ct] Bridge loaded")
-  else
-    print("[supreme.ct] Failed to load bridge: " .. tostring(err))
-  end
-end
-
-if tryAttach() then
-  print("[supreme.ct] Attached to Supreme.exe")
-  loadBridge()
-else
-  print("[supreme.ct] Supreme.exe not found, polling...")
-  local t = createTimer(nil, false)
-  timer_setInterval(t, 1000)
-  timer_onTimer(t, function(timer)
-    if tryAttach() then
-      timer_setEnabled(timer, false)
-      object_destroy(timer)
-      print("[supreme.ct] Attached to Supreme.exe")
-      loadBridge()
-    end
-  end)
-  timer_setEnabled(t, true)
-end
-  
+-- Run the test
+dofile("C:\Users\[]\git\cheatengine-mcp-bridge\tasks\drift-fix\_full_drift_test.lua")
 </LuaScript>
 </CheatTable>

@@ -1,0 +1,4 @@
+recFrames=1024
+tickEntries=1686
+recEndX=589.137573242
+recEndZ=342.472747803

@@ -131,3 +131,32 @@ For each meaningful decision, add one short entry with:
 - Consequence:
   - mode12 remains the stronger structural branch for investigation
   - direct handler replay should be treated as downstream-only and therefore potentially incomplete by design
+
+## 2026-03-16 - Mode12 Wrapper Chain Verified Live
+
+- Branch/config:
+  - mode12/source2 + useRecArgs=1, force_fixed_tick=2, PostMessage REC (4 steering events)
+- Question:
+  - does the mode12 wrapper chain actually work end-to-end, and how does it compare to mode10?
+- Evidence:
+  - REC: 604 frames, 4 events (LEFT down/up, RIGHT down/up), 0 overflow
+  - PLAY mode12:
+    - all 4 events dispatched (`disp=1`), 0 misses
+    - `mode=12`, `src=2` for all events
+    - carrier mechanism active: 4 carriers posted, wrapCtx=0x2B4E048 (valid)
+    - gate logs populated: `gateSeenLog` shows events were processed by wrapper site
+    - maxDriftZ = 1.575
+  - PLAY mode10 (same recording):
+    - all 4 events dispatched (`disp=1`), 0 misses
+    - `mode=10`, `src=2` for all events
+    - no carrier mechanism, gate logs empty (gate not used in mode10)
+    - maxDriftZ = 5.806
+  - mode12 produces ~3.7x less drift than mode10 on identical input
+  - note: non-zero drift in both is expected because REC used PostMessage (CE keyDown asymmetry), not Pico HID
+- Decision:
+  - mode12 wrapper chain is confirmed working and superior to mode10
+  - gate/log fields (`tasPlayEventDispLog`, `tasPlayEventGateSeenLog`, `mode12_carrier_posts`, `mode12_last_wrapper_ctx`) all populate correctly during mode12 PLAY
+  - mode10 remains a valid comparison branch but not the primary path
+- Consequence:
+  - repo alignment on mode12 is now verified at both code level (SSB-17) and runtime level (SSB-18)
+  - next step: SSB-10 acceptance test with Pico HID (real input) and without force_fixed_tick

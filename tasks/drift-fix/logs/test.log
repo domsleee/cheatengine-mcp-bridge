@@ -1,32 +1,88 @@
-[2026-03-15 17:20:26 cpu=232.739] PLAY refreshTasWindowHooks hwnd=854052 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
-[2026-03-15 17:20:26 cpu=232.739] focusGame() fg=854052 game=854052
-[2026-03-15 17:20:26 cpu=233.080] FRAME startup=true startup live via replayCapture ptr=0xAE71510 frame=23895->23929 mode=0
-[2026-03-15 17:20:26 cpu=233.081] PICO: opened COM7
-[2026-03-15 17:20:26 cpu=233.315] PICO HID alive on COM7
-[2026-03-15 17:20:27 cpu=234.021] === PHASE 1: BASELINE (no input) ===
-[2026-03-15 17:20:27 cpu=234.115] PLAY refreshTasWindowHooks hwnd=854052 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
-[2026-03-15 17:20:27 cpu=234.115] focusGame() fg=854052 game=854052
-[2026-03-15 17:20:27 cpu=234.444] sendF5 precheck=true preF5 live via replayCapture ptr=0xAE71510 frame=24032->24066 mode=0
-[2026-03-15 17:20:27 cpu=234.444] sendF5() frameBefore=24066
-[2026-03-15 17:20:27 cpu=234.444] focusGame() fg=854052 game=854052
-[2026-03-15 17:20:28 cpu=234.602] unhookAllCaves: restored Cave1,Cave3B
-[2026-03-15 17:20:28 cpu=234.602] sendF5: restart hooks temporarily unhooked
-[2026-03-15 17:20:28 cpu=234.609]   sendF5 attempt 1: sent keybd_event F5 (frame=24082)
-[2026-03-15 17:20:29 cpu=236.124] rehookAllCaves: hooked Cave1,Cave3B
-[2026-03-15 17:20:29 cpu=236.124] sendF5: caves rehooked
-[2026-03-15 17:20:32 cpu=239.255]   sendF5 attempt 1: frameAfter=24520
-[2026-03-15 17:20:32 cpu=239.365] focusGame() fg=854052 game=854052
-[2026-03-15 17:20:32 cpu=239.537] unhookAllCaves: restored Cave1,Cave3B
-[2026-03-15 17:20:32 cpu=239.537] sendF5: restart hooks temporarily unhooked
-[2026-03-15 17:20:32 cpu=239.545]   sendF5 attempt 2: sent keybd_event F5 (frame=24576)
-[2026-03-15 17:20:34 cpu=241.049] rehookAllCaves: hooked Cave1,Cave3B
-[2026-03-15 17:20:34 cpu=241.049] sendF5: caves rehooked
-[2026-03-15 17:20:37 cpu=244.153]   sendF5 attempt 2: frameAfter=25011
-[2026-03-15 17:20:37 cpu=244.263] focusGame() fg=854052 game=854052
-[2026-03-15 17:20:37 cpu=244.434] unhookAllCaves: restored Cave1,Cave3B
-[2026-03-15 17:20:37 cpu=244.434] sendF5: restart hooks temporarily unhooked
-[2026-03-15 17:20:37 cpu=244.442]   sendF5 attempt 3: sent keybd_event F5 (frame=25065)
-[2026-03-15 17:20:39 cpu=245.947] rehookAllCaves: hooked Cave1,Cave3B
-[2026-03-15 17:20:39 cpu=245.947] sendF5: caves rehooked
-[2026-03-15 17:20:42 cpu=249.078]   sendF5 attempt 3: frameAfter=25503
-[2026-03-15 17:20:42 cpu=249.188] CLEANUP: ERROR BASELINE F5: F5 did not restart (frame=25540 after 3 attempts, was 24066)
+[2026-03-16 16:58:07 cpu=239.595] PLAY refreshTasWindowHooks hwnd=8784132 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-16 16:58:07 cpu=239.596] focusGame() fg=4327658 game=8784132
+[2026-03-16 16:58:07 cpu=240.093] FRAME startup=true startup live via replayCapture ptr=0xAE72B90 frame=24136->24186 mode=0
+[2026-03-16 16:58:07 cpu=240.093] PICO: opened COM7
+[2026-03-16 16:58:07 cpu=240.327] PICO HID alive on COM7
+[2026-03-16 16:58:08 cpu=241.044] === PHASE 1: BASELINE (no input) ===
+[2026-03-16 16:58:08 cpu=241.134] PLAY refreshTasWindowHooks hwnd=8784132 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-16 16:58:08 cpu=241.134] focusGame() fg=8784132 game=8784132
+[2026-03-16 16:58:08 cpu=241.450] sendF5 precheck=true preF5 live via replayCapture ptr=0xAE72B90 frame=24290->24321 mode=0
+[2026-03-16 16:58:08 cpu=241.450] sendF5() frameBefore=24321
+[2026-03-16 16:58:08 cpu=241.450] focusGame() fg=8784132 game=8784132
+[2026-03-16 16:58:09 cpu=241.622] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-16 16:58:09 cpu=241.622] sendF5: restart hooks temporarily unhooked
+[2026-03-16 16:58:09 cpu=241.859]   sendF5 attempt 1: sending Pico F5 (forced) (frame=24363)
+[2026-03-16 16:58:10 cpu=243.566] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-16 16:58:10 cpu=243.566] sendF5: caves rehooked
+[2026-03-16 16:58:11 cpu=243.829]   sendF5 attempt 1: frameAfter=177
+[2026-03-16 16:58:11 cpu=244.047] BASELINE frameStable=true frame stabilized 177->199 (+22)
+[2026-03-16 16:58:11 cpu=244.049] BASELINE clearGameInputState=true sg=0x2A5DD38 kb=0x2A10EE0 diObj=0x2A0C680
+[2026-03-16 16:58:11 cpu=244.236] BASELINE neutralLR=true gaksL=0x0 gaksR=0x0
+[2026-03-16 16:58:11 cpu=244.236] BASELINE REC started, frame=218
+[2026-03-16 16:58:16 cpu=249.391] BASELINE: travel=37.883 startFrame=218
+[2026-03-16 16:58:16 cpu=249.391] === PHASE 2: RECORD (Pico steering) ===
+[2026-03-16 16:58:16 cpu=249.497] PLAY refreshTasWindowHooks hwnd=8784132 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-16 16:58:16 cpu=249.497] focusGame() fg=8784132 game=8784132
+[2026-03-16 16:58:17 cpu=249.811] sendF5 precheck=true preF5 live via replayCapture ptr=0xAE72920 frame=744->776 mode=0
+[2026-03-16 16:58:17 cpu=249.811] sendF5() frameBefore=776
+[2026-03-16 16:58:17 cpu=249.811] focusGame() fg=8784132 game=8784132
+[2026-03-16 16:58:17 cpu=249.984] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-16 16:58:17 cpu=249.985] sendF5: restart hooks temporarily unhooked
+[2026-03-16 16:58:17 cpu=250.221]   sendF5 attempt 1: sending Pico F5 (forced) (frame=816)
+[2026-03-16 16:58:19 cpu=251.937] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-16 16:58:19 cpu=251.937] sendF5: caves rehooked
+[2026-03-16 16:58:19 cpu=252.202]   sendF5 attempt 1: frameAfter=179
+[2026-03-16 16:58:19 cpu=252.416] REC frameStable=true frame stabilized 179->200 (+21)
+[2026-03-16 16:58:19 cpu=252.527] RECORD clearGameInputState=true sg=0x2A5DD38 kb=0x2A10EE0 diObj=0x2A0C680
+[2026-03-16 16:58:20 cpu=252.714] RECORD pre-REC neutralLR=true gaksL=0x0 gaksR=0x0
+[2026-03-16 16:58:20 cpu=252.714] RECORD REC started, frame=230
+[2026-03-16 16:58:21 cpu=253.963] RECORD pre-steer neutralLR=true gaksL=0x0 gaksR=0x0
+[2026-03-16 16:58:21 cpu=253.963] Pico steering: LEFT
+[2026-03-16 16:58:22 cpu=254.755] Pico steering: RIGHT
+[2026-03-16 16:58:22 cpu=255.547] Pico steering: LEFT
+[2026-03-16 16:58:23 cpu=256.231] Pico steering: RIGHT
+[2026-03-16 16:58:24 cpu=256.917] Pico steering: released
+[2026-03-16 16:58:25 cpu=257.839] REC_CACHE: skip save (requires steering-enabled run with recorded events)
+[2026-03-16 16:58:25 cpu=257.841] REC_EVENTS: count=0 overflow=0
+[2026-03-16 16:58:25 cpu=257.841] REC_EVENT_PROFILE: leftRepeatBeforeUp=0 rightRepeatBeforeUp=0 leftSameOffDupDown=0 rightSameOffDupDown=0 leftDnUpSameOff=0 rightDnUpSameOff=0 leftFirstSpan=-1 rightFirstSpan=-1 leftFirstDownOff=-1 leftFirstUpOff=-1 rightFirstDownOff=-1 rightFirstUpOff=-1 leftDownCount=0 leftUpCount=0 rightDownCount=0 rightUpCount=0 leftLastDownOff=-1 leftLastUpOff=-1 rightLastDownOff=-1 rightLastUpOff=-1 leftLastSpan=-1 rightLastSpan=-1 evt1Off=-1 evt1Bit=0 evt1Down=-1 evt1Seq=-1 evt2Off=-1 evt2Bit=0 evt2Down=-1 evt2Seq=-1 evt3Off=-1 evt3Bit=0 evt3Down=-1 evt3Seq=-1 evt4Off=-1 evt4Bit=0 evt4Down=-1 evt4Seq=-1 seqNonZeroCount=0 maxSeq=0 firstSeqOff=-1 firstSeqVal=-1 firstSeqBit=0 firstSeqDown=-1 lastSeqOff=-1 lastSeqVal=-1 lastSeqBit=0 lastSeqDown=-1
+[2026-03-16 16:58:25 cpu=257.841] REC_EVENT_TAIL: eventCount=0 lastEvt1Off=-1 lastEvt1Bit=0 lastEvt1Down=-1 lastEvt1Seq=-1 lastEvt2Off=-1 lastEvt2Bit=0 lastEvt2Down=-1 lastEvt2Seq=-1 lastEvt3Off=-1 lastEvt3Bit=0 lastEvt3Down=-1 lastEvt3Seq=-1 lastEvt4Off=-1 lastEvt4Bit=0 lastEvt4Down=-1 lastEvt4Seq=-1
+[2026-03-16 16:58:25 cpu=257.842] STEER_CHECK: baseVsRec_maxDeltaX=5.084 STEERING=YES
+[2026-03-16 16:58:25 cpu=257.842] === PHASE 3: PLAYBACK (no Pico) ===
+[2026-03-16 16:58:25 cpu=257.842] PLAY refreshTasWindowHooks hwnd=8784132 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-16 16:58:25 cpu=257.842] focusGame() fg=8784132 game=8784132
+[2026-03-16 16:58:25 cpu=258.163] sendF5 precheck=true preF5 live via replayCapture ptr=0xAE729F0 frame=743->775 mode=0
+[2026-03-16 16:58:25 cpu=258.163] sendF5() frameBefore=775
+[2026-03-16 16:58:25 cpu=258.164] focusGame() fg=8784132 game=8784132
+[2026-03-16 16:58:25 cpu=258.333] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-16 16:58:25 cpu=258.333] sendF5: restart hooks temporarily unhooked
+[2026-03-16 16:58:25 cpu=258.567]   sendF5 attempt 1: sending Pico F5 (forced) (frame=815)
+[2026-03-16 16:58:27 cpu=260.281] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-16 16:58:27 cpu=260.281] sendF5: caves rehooked
+[2026-03-16 16:58:27 cpu=260.542]   sendF5 attempt 1: frameAfter=179
+[2026-03-16 16:58:28 cpu=260.759] PLAY frameStable=true frame stabilized 179->200 (+21)
+[2026-03-16 16:58:28 cpu=260.761] Pico CLOSED before playback
+[2026-03-16 16:58:28 cpu=260.761] PLAY refreshTasWindowHooks hwnd=8784132 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-16 16:58:28 cpu=260.763] PLAY clearGameInputState=true sg=0x2A5DD38 kb=0x2A10EE0 diObj=0x2A0C680
+[2026-03-16 16:58:28 cpu=261.069] PLAY arm wait: target=230 ok=true cur=231
+[2026-03-16 16:58:28 cpu=261.069] PLAY started, frame=231 attempt=1
+[2026-03-16 16:58:33 cpu=266.169] BASELINE: travel=37.883 startFrame=218
+REC_CACHE: skip save (requires steering-enabled run with recorded events)
+RECORD: count=501 nz=199 trans=9 travel=38.469 startFrame=230
+REC_MASK_HIST: m00=302 m01=100 m02=99 m03=0
+REC_EVENTS: count=0 overflow=0
+REC_EVENT_PROFILE: leftRepeatBeforeUp=0 rightRepeatBeforeUp=0 leftSameOffDupDown=0 rightSameOffDupDown=0 leftDnUpSameOff=0 rightDnUpSameOff=0 leftFirstSpan=-1 rightFirstSpan=-1 leftFirstDownOff=-1 leftFirstUpOff=-1 rightFirstDownOff=-1 rightFirstUpOff=-1 leftDownCount=0 leftUpCount=0 rightDownCount=0 rightUpCount=0 leftLastDownOff=-1 leftLastUpOff=-1 rightLastDownOff=-1 rightLastUpOff=-1 leftLastSpan=-1 rightLastSpan=-1 evt1Off=-1 evt1Bit=0 evt1Down=-1 evt1Seq=-1 evt2Off=-1 evt2Bit=0 evt2Down=-1 evt2Seq=-1 evt3Off=-1 evt3Bit=0 evt3Down=-1 evt3Seq=-1 evt4Off=-1 evt4Bit=0 evt4Down=-1 evt4Seq=-1 seqNonZeroCount=0 maxSeq=0 firstSeqOff=-1 firstSeqVal=-1 firstSeqBit=0 firstSeqDown=-1 lastSeqOff=-1 lastSeqVal=-1 lastSeqBit=0 lastSeqDown=-1
+REC_EVENT_TAIL: eventCount=0 lastEvt1Off=-1 lastEvt1Bit=0 lastEvt1Down=-1 lastEvt1Seq=-1 lastEvt2Off=-1 lastEvt2Bit=0 lastEvt2Down=-1 lastEvt2Seq=-1 lastEvt3Off=-1 lastEvt3Bit=0 lastEvt3Down=-1 lastEvt3Seq=-1 lastEvt4Off=-1 lastEvt4Bit=0 lastEvt4Down=-1 lastEvt4Seq=-1
+STEER_CHECK: baseVsRec_maxDeltaX=5.084 STEERING=YES
+PLAY_ATTEMPT: 1/3
+PLAY_ARM: target=230 ok=true cur=231 delta=1
+PLAY: driftZ=0.000000000 driftX=0.000000 firstDrift=-1 100fps(5.0s)
+PLAY_VS_BASE: maxDeltaX=5.084 REPLAY_STEERED=YES
+CONFIG: rec(mode=6 source=0) play(mode=6 source=0 self_capture=false selfFromInput=false recFirstMove=72 recFirstInputMove=125 recStart=230 startDelta=0 selfMoveDelta=0 lookAhead=0 edgeShift=0 edgeShiftCount=999999 evDelay[Ld=0 Lu=0 Rd=0 Ru=0 altLd=0 split=0 seqOff=1 ignRed=0 forceDir=2 applyMask=0 applyMaskDiOnly=0 applyRec=0 applyRecCtl=0 applyRecRawLR=0 useRecArgs=1 halfShift=0 noEvDispatch=false] rebuildSrc=0 steerEnabled=true steerHoldMs=680 steerGapMs=0 neutralWaitMs=1200)
+CONFIG_TICK: rec=0 play=0 legacy=0
+CONFIG_F5: pico_only=true
+CONFIG_STEER_TIMING: useTicks=false phaseTicks=68 gapTicks=0
+CONFIG_STEER_PHASES: count=4
+CONFIG_STEER_SCHEDULE: enabled=false forceEnable=false len=0
+CONFIG_TEST: max_ticks=500 compare_ticks=500 rec_count=501
+CONFIG_TIMEOUTS: baselineRec=120000 recPreroll=30000 rec=120000 play=120000
+VERDICT: steering=PASS replay_steered=PASS zero_drift=PASS

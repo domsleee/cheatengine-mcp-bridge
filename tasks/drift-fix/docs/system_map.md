@@ -167,24 +167,46 @@ Core branch:
 
 Important modes called out in code/comments:
 - mode 8: `PostMessage` path
-- mode 10: `SendMessage` path
-- mode 11: wrapper-call from Cave 2
-- mode 12: replay from the real `Supreme.exe+0x55980` loop wrapper site
+- mode 10: `SendMessage` path (synchronous, used as comparison branch)
+- mode 11: wrapper-call from Cave 2 (direct call to `+1B40`)
+- mode 12: replay from the real `Supreme.exe+0x55980` loop wrapper site (primary)
+
+### Mode 10 vs Mode 12 — Key Differences
+
+| Aspect | Mode 10 (SendMessage) | Mode 12 (Loop Wrapper Replay) |
+|--------|----------------------|-------------------------------|
+| Dispatch method | `SendMessageA(hWnd, uMsg, vk, lParam)` | Posts `WM_NULL` carriers to trigger the real game message loop at `Supreme.exe+0x55980` |
+| Event timing | Cave 2 dispatches immediately via `tr_play_event_sendmsg` | Cave 2 queues carriers; events fire when the wrapper site runs during message pump |
+| Loop ordinal | Not used | Gated: `tasRecEventLoopSeqLog` records per-event ordinal; carrier count = max ordinal + 1 |
+| Dedup | None | `tasState+5E4` tracks last handled replay frame; Cave 2 skips if wrapper already handled |
+| Fallback | Falls through to `tr_play_event_direct` if `SendMessageA` ptr is null | Falls through to `tr_play_event_mode` → `tr_play_event_wrapmsg` (calls `+1B40` directly) |
+| useRecArgs | Not used (=0) | Enabled (=1): replays recorded `arg10`/`arg14` from `tasRecEventArg10Log`/`tasRecEventArg14Log` |
+| Event shift | Typically +2 (compensates for dispatch timing offset) | 0 (wrapper site provides natural timing) |
+| Pre-apply mask | Via `tr_play_event_applymask_state` when `tasState+5B4` set | Same mechanism available |
+| Key advantage | Simpler, synchronous | Closer to REC semantics: events replay at the same wrapper/loop site they were recorded |
+
+Mode 12 carrier mechanism:
+- Cave 2 scans upcoming events, finds max `loopSeq` ordinal needed
+- Posts N+1 `WM_NULL` messages via `PostMessageA`
+- Each `WM_NULL` causes the Supreme message loop wrapper (`+55980`) to call `+1B40`
+- Cave 4 (`tp_mode12_*`) intercepts at the wrapper site and dispatches the next pending event
+- `tasState+600` = total carriers posted, `+604` = dedup frame, `+608` = carrier count, `+60C` = last wrapper ctx
 
 Critical labels:
-- `tr_play_event_mode`
-- `tr_play_event_applymask_state`
-- `tr_play_event_postmsg`
-- `tr_play_event_sendmsg`
-- `tr_play_event_wrapmsg`
-- `tp_mode12_*`
+- `tr_play_event_mode` — main source2 event dispatch router
+- `tr_play_event_applymask_state` — pre-apply recorded mask/rec-state
+- `tr_play_event_sendmsg` — mode 10 path
+- `tr_play_event_wrapmsg` — mode 11/12 fallback wrapper call
+- `tr_play_mode12_queue_scan` / `tr_play_mode12_queue_post_loop` — mode 12 carrier queueing
+- `tr_play_mode12_fallback` — current/late event rescue
+- `tp_mode12_*` — Cave 4 wrapper-site interception
 
-Current investigation target:
-- determine which playback branch is actually the current main line
+Current investigation target (mode12 is the main line):
 - trace exact ownership of:
   - event offset gating
-  - loop ordinal gating
+  - loop ordinal gating (wrapper-call ordinal at Supreme.exe+0x55980)
   - dispatch vs state-only application
+- verify live wrapper chain via CE-backed verification
 
 ### 7. Drift Diagnostics
 
@@ -235,15 +257,15 @@ These are the sections that deserve direct static reading plus live disassembly 
    - Whether they are primary semantics or parity assists
    - Which branches call them before vs after dispatch
 
-## Branch Alignment Problem
+## Branch Alignment (resolved)
 
-The repo currently points to different "main" playback branches depending on file:
+The repo is now aligned on `source2 + mode12 + useRecArgs=1` as the primary playback branch:
 
-- `_full_drift_test.lua` defaults are still legacy-friendly
-- `_drift_regression_suite.lua` hardcodes `source2 + mode10`
-- `agent_loop_memory.md` currently says the main line is `source2 + mode12 + useRecArgs=1`
+- `_full_drift_test.lua`: PLAY defaults are `inject_mode=12`, `input_source=2`, `useRecArgs` auto-defaults to 1
+- `_drift_regression_suite.lua`: `REG_BRANCH` defaults to `"mode12"`, base config uses mode12-aligned defaults
+- `goal_and_branch.md`: documents mode12 as the current main line
 
-Before interpreting new metrics, we should pick one authoritative branch and stamp it in all three places.
+Mode10 remains available as a comparison branch via `FT_REG_BRANCH="mode10"` or `FT_PLAY_INJECT_MODE=10`.
 
 ## Immediate Next Steps
 
@@ -257,8 +279,8 @@ Before interpreting new metrics, we should pick one authoritative branch and sta
 
 ## Open Questions
 
-1. Which playback branch should be treated as authoritative right now: mode10 or mode12?
-2. Which REC path is the real reference path for current experiments?
+1. ~~Which playback branch should be treated as authoritative right now: mode10 or mode12?~~ Resolved: mode12.
+2. ~~Which REC path is the real reference path for current experiments?~~ Resolved: real Pico HID REC with mode=1, source=1.
 3. Which `tasState` fields are now historical tuning baggage vs still semantically required?
 4. Where exactly is the first divergence between:
    - recorded event existence

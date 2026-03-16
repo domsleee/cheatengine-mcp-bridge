@@ -56,29 +56,22 @@ Why this branch is the current main line:
 - that branch is the only one aimed at the discovered Supreme loop-site / wrapper-call semantics
 - the repo’s later notes increasingly point at missing wrapper-site semantics and loop ordinal as the remaining structural problem, not just Cave-2-side queue jitter
 
-## Branch Conflict
+## Branch Alignment (resolved)
 
-The repo is not aligned yet.
-
-Three different files imply three different "active" branches:
+The repo is now aligned on `mode12/source2 + useRecArgs=1`:
 
 1. `_full_drift_test.lua`
-   - legacy-friendly defaults
-   - PLAY defaults still imply `source1/mode2`
+   - PLAY defaults: `inject_mode=12`, `input_source=2`
+   - `useRecArgs` auto-defaults to 1 when mode12+source2
 
 2. `_drift_regression_suite.lua`
-   - pragmatic structural rule
-   - hardcodes `source2/mode10 + self_capture + shift=+2`
+   - `REG_BRANCH` defaults to `"mode12"`
+   - `applyBaseCfg` sets mode12-aligned defaults (shift=0, useRecArgs=1)
+   - `chooseStructuralCfg("mode12")` confirms: shift=0, useRecArgs=1
+   - mode10 remains available as a comparison branch via `FT_REG_BRANCH="mode10"`
 
 3. `../experiments/agent-loop/agent_loop_memory.md`
-   - latest experimental handoff/main-line claim
-   - says `source2/mode12 + useRecArgs=1`
-
-Working rule for now:
-
-- treat `mode12/source2 + useRecArgs=1` as the current investigation branch
-- treat `mode10/source2` as an important comparison branch and existing regression baseline
-- do not treat harness defaults as the current strategy
+   - experimental handoff says `source2/mode12 + useRecArgs=1` (consistent)
 
 ## Known True
 
@@ -98,13 +91,8 @@ The blocker is:
 
 - reproducing REC semantics at the correct wrapper/message-loop timing boundary during PLAY
 - while keeping restart/replayCapture state trustworthy
-- and while the repo still has a branch-alignment mismatch between mode10 and mode12
 
-In other words:
-
-- some notes are still about queue jitter and Cave 2 timing
-- newer notes are about wrapper-site semantics and loop ordinal
-- the docs and automation have not fully converged on one interpretation
+The repo is now aligned on mode12 as the main investigation branch. The remaining work is CE-backed live verification of the mode12 wrapper chain.
 
 ## Next Step
 
@@ -114,11 +102,7 @@ Primary next step:
    - make the control surface explicit
    - show who writes/reads the important offsets and logs
 
-2. Align the note stack on the current branch
-   - `goal_and_branch.md` = main line is mode12
-   - `system_map.md` = subsystem map
-   - `game_runtime_model.md` = runtime/input model
-   - keep experimental handoff notes separate from the main note stack
+2. ~~Align the note stack on the current branch~~ (done — repo aligned on mode12)
 
 3. Run CE-backed verification on the mode12 path
    - verify the live wrapper chain

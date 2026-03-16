@@ -1,0 +1,3 @@
+Housemarque Kernel (C) Library error log opened.
+Function_table
+Ok!
