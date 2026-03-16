@@ -214,7 +214,7 @@ local function saveRecCache(recCount, recStartFrame, recFirstMove, recFirstInput
   ))
   for i = 0, recCount - 1 do
     local b = readBytes(inputLog + i, 1, true)
-    local m = ((b and b[1]) or 0) & 0x03
+    local m = ((b and b[1]) or 0) & 0x3F
     local xb = readInteger(coordsAddr + i * 12) or 0
     local yb = readInteger(coordsAddr + i * 12 + 4) or 0
     local zb = readInteger(coordsAddr + i * 12 + 8) or 0
@@ -1619,7 +1619,7 @@ if cachedRec then
   for i = 0, applyCount - 1 do
     local row = cachedRec.rows[i]
     if row then
-      writeBytes(inputLog + i, (row.m or 0) & 0x03)
+      writeBytes(inputLog + i, (row.m or 0) & 0x3F)
       writeInteger(coordsAddr + i * 12, row.xb or 0)
       writeInteger(coordsAddr + i * 12 + 4, row.yb or 0)
       writeInteger(coordsAddr + i * 12 + 8, row.zb or 0)

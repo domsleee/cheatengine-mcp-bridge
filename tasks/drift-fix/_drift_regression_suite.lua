@@ -164,7 +164,7 @@ local function chooseStructuralCfg(profile, branchOverride)
       FT_PLAY_INPUT_SOURCE = 0,
       FT_PLAY_USE_SELF_CAPTURE = false,
       FT_SELF_CAPTURE_FROM_INPUT = false,
-      FT_PLAY_ARM_WAIT_FRAME = false,
+      FT_PLAY_ARM_WAIT_FRAME = true,
       FT_PLAY_EVENT_FORCE_DIRECT = 2,
       FT_PLAY_EVENT_USE_REC_MSG_ARGS = 1,
       FT_PLAY_EVENT_SHIFT = 0,
@@ -287,7 +287,23 @@ for i = 1, #CASES do
   local cachePath = string.format("%s\\%02d_%s.txt", CACHE_DIR, i, slugify(name))
   slog(string.format("CASE_START name=%s cache=%s", name, cachePath))
 
-  local liveOut = runHarness(cachePath, steps, false, nil)
+  -- For mode6, REC also needs inject_mode=6/input_source=0 (same pipeline as PLAY)
+  local liveCfg = nil
+  if REG_BRANCH == "mode6" then
+    liveCfg = {
+      FT_REC_INJECT_MODE = 6,
+      FT_REC_INPUT_SOURCE = 0,
+      FT_PLAY_INJECT_MODE = 6,
+      FT_PLAY_INPUT_SOURCE = 0,
+      FT_PLAY_USE_SELF_CAPTURE = false,
+      FT_PLAY_ARM_WAIT_FRAME = true,
+      FT_PLAY_EVENT_FORCE_DIRECT = 2,
+      FT_FORCE_FIXED_TICK = 0,
+      FT_FORCE_FIXED_TICK_REC = 0,
+      FT_FORCE_FIXED_TICK_PLAY = 0,
+    }
+  end
+  local liveOut = runHarness(cachePath, steps, false, liveCfg)
   local profile = parseProfile(liveOut)
   local liveDx, liveDz, liveZero = parseVerdict(liveOut)
   local replayCfg, replayReason = chooseStructuralCfg(profile, REG_BRANCH)

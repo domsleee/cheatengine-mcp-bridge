@@ -4,12 +4,13 @@ These notes are the human-readable investigation stack for drift-fix.
 
 Read them in this order:
 
-1. `goal_and_branch.md`
-2. `acceptance_criteria.md`
-3. `system_map.md`
-4. `game_runtime_model.md`
-5. `tas_state_map.md`
-6. `decision_log.md`
+1. `zero_drift_solution.md` — **start here**: how the final solution works
+2. `goal_and_branch.md`
+3. `acceptance_criteria.md`
+4. `system_map.md`
+5. `game_runtime_model.md`
+6. `tas_state_map.md`
+7. `decision_log.md`
 
 Rule of thumb:
 
