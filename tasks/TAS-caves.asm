@@ -235,7 +235,7 @@
 alloc(tasCaveVersion, 4)
 registersymbol(tasCaveVersion)
 tasCaveVersion:
-  dd 26031624
+  dd 26031625
 
 alloc(tasPlayCoords, 524288)
 registersymbol(tasPlayCoords)
@@ -2965,7 +2965,7 @@ tr_play_direct_done:
 // BB3B10 signature: thiscall(ecx=keyboard+0x18, keyIndex, pressed, arg4, arg5)
 //   ret 0010 (4 dword args, callee-cleaned)
 //   keyboard = [SG+1D5450]+530
-//   keyIndex: LEFT=58, RIGHT=59, UP=56, DOWN=57, JUMP=49, SHIFT=36
+//   keyIndex: LEFT=58, RIGHT=59, UP=56, DOWN=57, JUMP=39(0x27), SHIFT=36
 //   pressed: 1=down, 0=up
 //   arg4: varying (from +1830 param4) — using 0 as dummy
 //   arg5: constant 0x588
@@ -3046,7 +3046,7 @@ tr_bb3b10_down_call:
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_bb3b10_skip_down:
-  // JUMP (bit 4, keyIndex=49=0x31)
+  // JUMP (bit 4, keyIndex=39=0x27)
   test edi, 10
   jz tr_bb3b10_skip_jump
   inc dword ptr [tasState+644]
@@ -3059,7 +3059,7 @@ tr_bb3b10_skip_down:
 @@:
   push 0
 tr_bb3b10_jump_call:
-  push 31                             // keyIndex = 49 (JUMP/CTRL)
+  push 27                             // keyIndex = 0x27 (JUMP/CTRL)
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_bb3b10_skip_jump:
@@ -4193,7 +4193,7 @@ tr_rec_m6_bb3b10_down_call:
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_rec_m6_bb3b10_skip_down:
-  // JUMP (bit 4, keyIndex=0x31)
+  // JUMP (bit 4, keyIndex=0x27)
   test edi, 10
   jz tr_rec_m6_bb3b10_skip_jump
   inc dword ptr [tasState+644]
@@ -4206,7 +4206,7 @@ tr_rec_m6_bb3b10_skip_down:
 @@:
   push 0
 tr_rec_m6_bb3b10_jump_call:
-  push 31                               // keyIndex = 0x31 (49 decimal = JUMP/CTRL)
+  push 27                               // keyIndex = 0x27 (JUMP/CTRL)
   lea ecx, [ebx+18]
   call HMG_Cetsup_Win32.dll+3B10
 tr_rec_m6_bb3b10_skip_jump:
