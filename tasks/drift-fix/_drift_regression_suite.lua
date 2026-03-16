@@ -155,6 +155,26 @@ local function chooseStructuralCfg(profile, branchOverride)
     end
     return cfg, reason
   end
+  -- mode6 (proven zero-drift pipeline: Cave 2 inject + BB3B10 observer)
+  if branch == "mode6" then
+    local cfg = {
+      FT_REC_INJECT_MODE = 6,
+      FT_REC_INPUT_SOURCE = 0,
+      FT_PLAY_INJECT_MODE = 6,
+      FT_PLAY_INPUT_SOURCE = 0,
+      FT_PLAY_USE_SELF_CAPTURE = false,
+      FT_SELF_CAPTURE_FROM_INPUT = false,
+      FT_PLAY_ARM_WAIT_FRAME = false,
+      FT_PLAY_EVENT_FORCE_DIRECT = 2,
+      FT_PLAY_EVENT_USE_REC_MSG_ARGS = 1,
+      FT_PLAY_EVENT_SHIFT = 0,
+      FT_FORCE_FIXED_TICK = 0,
+      FT_FORCE_FIXED_TICK_REC = 0,
+      FT_FORCE_FIXED_TICK_PLAY = 0,
+    }
+    local reason = "mode6_bb3b10_direct"
+    return cfg, reason
+  end
   -- mode12 (primary investigation branch)
   local cfg = {
     FT_PLAY_INJECT_MODE = 12,
@@ -216,6 +236,7 @@ local function applyBaseCfg(cachePath, steps)
   _G.FT_FORCE_FIXED_TICK = 0
   _G.FT_FORCE_FIXED_TICK_REC = 0
   _G.FT_FORCE_FIXED_TICK_PLAY = 0
+  _G.FT_F5_PICO_ONLY = true
 end
 
 local function runHarness(cachePath, steps, forceCache, extraCfg)

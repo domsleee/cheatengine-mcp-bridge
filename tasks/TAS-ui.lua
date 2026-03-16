@@ -72,7 +72,7 @@ end
 -- STEP 2: Install Code Caves
 -- ============================================================================
 
-local TAS_CAVE_VERSION = 0x26031624
+local TAS_CAVE_VERSION = 0x26031625
 
 local function safeAddr(name)
   if type(getAddressSafe) == "function" then
@@ -428,9 +428,25 @@ local setForegroundAddr = getAddress("user32.SetForegroundWindow") or 0
 local keybdEventAddr = getAddress("user32.keybd_event") or 0
 
 local function focusGame()
-  -- Focus the game window via the shared PowerShell helper.
-  -- Required before Pico HID keys can reach the game's DirectInput.
+  -- Focus the game window so Pico HID keys reach the game's DirectInput.
   if not hwnd or hwnd == 0 then return false end
+
+  -- Fast path: direct SetForegroundWindow from CE process (has foreground rights
+  -- because the user just clicked a button in the CE UI).
+  if setForegroundAddr ~= 0 then
+    -- Alt-key trick to unlock SetForegroundWindow when CE doesn't own foreground
+    if keybdEventAddr ~= 0 then
+      pcall(function()
+        executeCodeEx(0, nil, keybdEventAddr, 0x12, 0, 0, 0)       -- Alt down
+        executeCodeEx(0, nil, keybdEventAddr, 0x12, 0, 0x0002, 0)  -- Alt up (KEYEVENTF_KEYUP)
+      end)
+    end
+    pcall(function() executeCodeEx(0, nil, setForegroundAddr, hwnd) end)
+    sleep(100)
+    if getForegroundWindow() == hwnd then return true end
+  end
+
+  -- Fallback: PowerShell helper with thread-attach + Alt-key trick
   local gamePID = getOpenedProcessID()
   local psPath = "C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\_focus_hwnd.ps1"
   local args = string.format(
@@ -542,8 +558,10 @@ local function sendF5()
   local restartRehookDelayMs = 1500
   for attempt = 1, 3 do
     -- Focus game (Pico HID only reaches foreground window)
-    -- focusGame() now waits until game is actually foreground
-    focusGame()
+    if not focusGame() then
+      print(string.format("[TAS] focusGame failed on attempt %d (fg=%d, game=%d)",
+        attempt, getForegroundWindow() or 0, hwnd))
+    end
     local hooksSuspended = suspendRestartHooks()
 
     -- Send F5
@@ -1235,7 +1253,8 @@ tasTimer.OnTimer = function()
   if mode == 1 then
     tasFrame = raceFrame - startFrame
   elseif mode == 2 then
-    tasFrame = playPos
+    local playStart = readInteger(tasState + 0x38) or 0
+    tasFrame = (playStart > 0) and (raceFrame - playStart) or playPos
   end
   lblTasFrame.Caption = string.format("TAS:   frame %d  (%.2fs)", tasFrame, tasFrame / 100.0)
 

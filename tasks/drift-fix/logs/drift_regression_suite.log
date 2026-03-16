@@ -32,3 +32,83 @@ REGRESSION_START cases=1 replayRepeats=1 maxTicks=420
 CASE_START name=LRLRL_phase5 cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\regression_caches\01_lrlrl_phase5.txt
 CASE_DONE LRLRL_phase5 live(0.018799,0.181327820,false) replay(0/1 zero,base_sync_wm_shift2,0.018799,0.181327820) profile[L=1 R=6 Ldu=0 Rdu=1 span=50/58 seqNZ=1]
 REGRESSION_DONE
+REGRESSION_START cases=8 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=shift_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_shift_left.txt
+CASE_DONE shift_left live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=shift_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\02_shift_right.txt
+CASE_DONE shift_right live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=shift_left_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\03_shift_left_right.txt
+CASE_DONE shift_left_right live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_tap cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\04_jump_tap.txt
+CASE_DONE jump_tap live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_hold cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\05_jump_hold.txt
+CASE_DONE jump_hold live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_flip_up cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\06_jump_flip_up.txt
+CASE_DONE jump_flip_up live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_flip_down cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\07_jump_flip_down.txt
+CASE_DONE jump_flip_down live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_turn_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\08_jump_turn_left.txt
+CASE_DONE jump_turn_left live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=8 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=shift_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_shift_left.txt
+CASE_DONE shift_left live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=shift_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\02_shift_right.txt
+CASE_DONE shift_right live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=shift_left_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\03_shift_left_right.txt
+CASE_DONE shift_left_right live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_tap cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\04_jump_tap.txt
+CASE_DONE jump_tap live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_hold cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\05_jump_hold.txt
+CASE_DONE jump_hold live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_flip_up cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\06_jump_flip_up.txt
+CASE_DONE jump_flip_up live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_flip_down cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\07_jump_flip_down.txt
+CASE_DONE jump_flip_down live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_turn_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\08_jump_turn_left.txt
+CASE_DONE jump_turn_left live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=8 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=shift_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_shift_left.txt
+CASE_DONE shift_left live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=shift_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\02_shift_right.txt
+CASE_DONE shift_right live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=shift_left_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\03_shift_left_right.txt
+CASE_DONE shift_left_right live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_tap cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\04_jump_tap.txt
+CASE_DONE jump_tap live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_hold cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\05_jump_hold.txt
+CASE_DONE jump_hold live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_flip_up cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\06_jump_flip_up.txt
+CASE_DONE jump_flip_up live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_flip_down cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\07_jump_flip_down.txt
+CASE_DONE jump_flip_down live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+CASE_START name=jump_turn_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\08_jump_turn_left.txt
+CASE_DONE jump_turn_left live(999.000000,999.000000000,false) replay(0/2 zero,mode12_wrapper_useRecArgs,999.000000,999.000000000) profile[L=0 R=0 Ldu=0 Rdu=0 span=-1/-1 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=8 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=shift_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_shift_left.txt
+CASE_DONE shift_left live(1.322754,2.995368958,false) replay(0/2 zero,mode12_wrapper_useRecArgs,1.269714,2.949264526) profile[L=0 R=1 Ldu=0 Rdu=1 span=50/50 seqNZ=1]
+CASE_START name=shift_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\02_shift_right.txt
+CASE_DONE shift_right live(1.193848,3.067573547,false) replay(0/2 zero,mode12_wrapper_useRecArgs,1.193848,3.067573547) profile[L=0 R=0 Ldu=0 Rdu=0 span=50/51 seqNZ=0]
+CASE_START name=shift_left_right cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\03_shift_left_right.txt
+CASE_DONE shift_left_right live(1.331787,2.202682495,false) replay(0/2 zero,mode12_wrapper_useRecArgs,1.012146,2.360916138) profile[L=0 R=1 Ldu=0 Rdu=1 span=50/51 seqNZ=1]
+CASE_START name=jump_tap cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\04_jump_tap.txt
+CASE_DONE jump_tap live(0.709778,2.809638977,false) replay(0/2 zero,mode12_wrapper_useRecArgs,0.593994,2.485092163) profile[L=1 R=0 Ldu=0 Rdu=0 span=51/51 seqNZ=0]
+CASE_START name=jump_hold cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\05_jump_hold.txt
+REGRESSION_START cases=1 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=jump_hold cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_jump_hold.txt
+CASE_DONE jump_hold live(1.590332,3.104606628,false) replay(0/2 zero,mode12_wrapper_useRecArgs,1.590332,3.104606628) profile[L=0 R=0 Ldu=0 Rdu=0 span=51/51 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=jump_flip_up cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_jump_flip_up.txt
+CASE_DONE jump_flip_up live(0.875305,2.777618408,false) replay(0/2 zero,mode12_wrapper_useRecArgs,0.875305,2.777618408) profile[L=0 R=0 Ldu=0 Rdu=0 span=50/50 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=jump_flip_down cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_jump_flip_down.txt
+CASE_DONE jump_flip_down live(3.389709,7.237525940,false) replay(0/2 zero,mode12_wrapper_useRecArgs,1.223389,2.728492737) profile[L=0 R=0 Ldu=0 Rdu=0 span=50/50 seqNZ=0]
+REGRESSION_DONE
+REGRESSION_START cases=1 replayRepeats=2 maxTicks=500 branch=mode12
+CASE_START name=jump_turn_left cache=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\regression\01_jump_turn_left.txt
+CASE_DONE jump_turn_left live(1.301147,3.090492249,false) replay(0/2 zero,mode12_wrapper_useRecArgs,1.401917,2.939727783) profile[L=0 R=0 Ldu=0 Rdu=0 span=50/50 seqNZ=0]
+REGRESSION_DONE

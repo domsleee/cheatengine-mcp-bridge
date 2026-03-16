@@ -106891,3 +106891,1480 @@
 [2026-03-16 20:51:58 cpu=9310.473s] sendF5 done
 [2026-03-16 20:51:59 cpu=9312.050s] send(0x00) ok
 [2026-03-16 20:51:59 cpu=9312.050s] close
+
+=== session 2026-03-16 21:53:09 cpu=12982.304s ===
+[2026-03-16 21:53:09 cpu=12982.304s] open COM7
+[2026-03-16 21:53:09 cpu=12982.304s] opened OK
+[2026-03-16 21:53:10 cpu=12982.410s] sendF5 start
+[2026-03-16 21:53:10 cpu=12982.411s] send(0x40) ok
+[2026-03-16 21:53:10 cpu=12982.614s] send(0x00) ok
+[2026-03-16 21:53:10 cpu=12982.614s] sendF5 done
+[2026-03-16 21:53:11 cpu=12984.186s] send(0x00) ok
+[2026-03-16 21:53:11 cpu=12984.186s] close
+
+=== session 2026-03-16 21:53:19 cpu=12992.337s ===
+[2026-03-16 21:53:19 cpu=12992.337s] open COM7
+[2026-03-16 21:53:19 cpu=12992.337s] opened OK
+[2026-03-16 21:53:20 cpu=12992.444s] sendF5 start
+[2026-03-16 21:53:20 cpu=12992.444s] send(0x40) ok
+[2026-03-16 21:53:20 cpu=12992.647s] send(0x00) ok
+[2026-03-16 21:53:20 cpu=12992.647s] sendF5 done
+[2026-03-16 21:53:21 cpu=12994.217s] send(0x00) ok
+[2026-03-16 21:53:21 cpu=12994.217s] close
+
+=== session 2026-03-16 22:20:17 cpu=30.127s ===
+[2026-03-16 22:20:17 cpu=30.127s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:17 cpu=30.127s] close
+
+=== session 2026-03-16 22:20:18 cpu=30.597s ===
+[2026-03-16 22:20:18 cpu=30.597s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:18 cpu=30.597s] close
+
+=== session 2026-03-16 22:20:18 cpu=31.066s ===
+[2026-03-16 22:20:18 cpu=31.066s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:18 cpu=31.067s] close
+
+=== session 2026-03-16 22:20:19 cpu=31.533s ===
+[2026-03-16 22:20:19 cpu=31.533s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:19 cpu=31.533s] close
+
+=== session 2026-03-16 22:20:19 cpu=32.001s ===
+[2026-03-16 22:20:19 cpu=32.001s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:19 cpu=32.001s] close
+
+=== session 2026-03-16 22:20:20 cpu=32.469s ===
+[2026-03-16 22:20:20 cpu=32.469s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:20 cpu=32.469s] close
+
+=== session 2026-03-16 22:20:20 cpu=32.935s ===
+[2026-03-16 22:20:20 cpu=32.935s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:20 cpu=32.935s] close
+
+=== session 2026-03-16 22:20:21 cpu=33.403s ===
+[2026-03-16 22:20:21 cpu=33.403s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:21 cpu=33.403s] close
+
+=== session 2026-03-16 22:20:21 cpu=33.871s ===
+[2026-03-16 22:20:21 cpu=33.871s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:21 cpu=33.871s] close
+
+=== session 2026-03-16 22:20:22 cpu=34.338s ===
+[2026-03-16 22:20:22 cpu=34.338s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:22 cpu=34.338s] close
+
+=== session 2026-03-16 22:20:22 cpu=34.808s ===
+[2026-03-16 22:20:22 cpu=34.808s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:22 cpu=34.808s] close
+
+=== session 2026-03-16 22:20:22 cpu=35.273s ===
+[2026-03-16 22:20:22 cpu=35.273s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:22 cpu=35.273s] close
+
+=== session 2026-03-16 22:20:23 cpu=35.744s ===
+[2026-03-16 22:20:23 cpu=35.744s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:23 cpu=35.744s] close
+
+=== session 2026-03-16 22:20:23 cpu=36.210s ===
+[2026-03-16 22:20:23 cpu=36.210s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:23 cpu=36.211s] close
+
+=== session 2026-03-16 22:20:24 cpu=36.677s ===
+[2026-03-16 22:20:24 cpu=36.677s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:24 cpu=36.677s] close
+
+=== session 2026-03-16 22:20:24 cpu=37.146s ===
+[2026-03-16 22:20:24 cpu=37.146s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:24 cpu=37.146s] close
+
+=== session 2026-03-16 22:20:25 cpu=37.615s ===
+[2026-03-16 22:20:25 cpu=37.615s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:25 cpu=37.615s] close
+
+=== session 2026-03-16 22:20:25 cpu=38.084s ===
+[2026-03-16 22:20:25 cpu=38.084s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:25 cpu=38.084s] close
+
+=== session 2026-03-16 22:20:26 cpu=38.567s ===
+[2026-03-16 22:20:26 cpu=38.567s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:26 cpu=38.567s] close
+
+=== session 2026-03-16 22:20:26 cpu=39.038s ===
+[2026-03-16 22:20:26 cpu=39.038s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:26 cpu=39.039s] close
+
+=== session 2026-03-16 22:20:27 cpu=39.506s ===
+[2026-03-16 22:20:27 cpu=39.506s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:27 cpu=39.506s] close
+
+=== session 2026-03-16 22:20:27 cpu=39.981s ===
+[2026-03-16 22:20:27 cpu=39.981s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:27 cpu=39.981s] close
+
+=== session 2026-03-16 22:20:28 cpu=40.452s ===
+[2026-03-16 22:20:28 cpu=40.452s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:28 cpu=40.452s] close
+
+=== session 2026-03-16 22:20:28 cpu=40.921s ===
+[2026-03-16 22:20:28 cpu=40.921s] send(0x00) FAILED: no handle
+[2026-03-16 22:20:28 cpu=40.921s] close
+
+=== session 2026-03-16 22:21:16 cpu=88.845s ===
+[2026-03-16 22:21:16 cpu=88.845s] send(0x00) FAILED: no handle
+[2026-03-16 22:21:16 cpu=88.845s] close
+
+=== session 2026-03-16 22:21:53 cpu=126.061s ===
+[2026-03-16 22:21:53 cpu=126.061s] open COM7
+[2026-03-16 22:21:53 cpu=126.061s] opened OK
+[2026-03-16 22:21:53 cpu=126.061s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:21:53 cpu=126.296s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:21:54 cpu=126.811s] send(0x00) ok
+[2026-03-16 22:22:09 cpu=142.200s] send(0x00) ok
+[2026-03-16 22:22:09 cpu=142.200s] close
+
+=== session 2026-03-16 22:22:09 cpu=142.249s ===
+[2026-03-16 22:22:09 cpu=142.249s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:09 cpu=142.249s] close
+
+=== session 2026-03-16 22:22:09 cpu=142.296s ===
+[2026-03-16 22:22:09 cpu=142.296s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:09 cpu=142.296s] close
+
+=== session 2026-03-16 22:22:10 cpu=142.668s ===
+[2026-03-16 22:22:10 cpu=142.668s] open COM7
+[2026-03-16 22:22:10 cpu=142.668s] opened OK
+[2026-03-16 22:22:10 cpu=142.668s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:22:10 cpu=142.902s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:22:11 cpu=143.416s] send(0x00) ok
+[2026-03-16 22:22:26 cpu=158.800s] send(0x00) ok
+[2026-03-16 22:22:26 cpu=158.800s] close
+
+=== session 2026-03-16 22:22:26 cpu=158.849s ===
+[2026-03-16 22:22:26 cpu=158.849s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:26 cpu=158.849s] close
+
+=== session 2026-03-16 22:22:26 cpu=158.899s ===
+[2026-03-16 22:22:26 cpu=158.899s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:26 cpu=158.899s] close
+
+=== session 2026-03-16 22:22:26 cpu=159.270s ===
+[2026-03-16 22:22:26 cpu=159.270s] open COM7
+[2026-03-16 22:22:26 cpu=159.270s] opened OK
+[2026-03-16 22:22:26 cpu=159.270s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:22:27 cpu=159.502s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:22:27 cpu=160.016s] send(0x00) ok
+[2026-03-16 22:22:43 cpu=175.384s] send(0x00) ok
+[2026-03-16 22:22:43 cpu=175.385s] close
+
+=== session 2026-03-16 22:22:43 cpu=175.436s ===
+[2026-03-16 22:22:43 cpu=175.436s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:43 cpu=175.437s] close
+
+=== session 2026-03-16 22:22:43 cpu=175.481s ===
+[2026-03-16 22:22:43 cpu=175.481s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:43 cpu=175.481s] close
+
+=== session 2026-03-16 22:22:43 cpu=175.851s ===
+[2026-03-16 22:22:43 cpu=175.851s] open COM7
+[2026-03-16 22:22:43 cpu=175.851s] opened OK
+[2026-03-16 22:22:43 cpu=175.851s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:22:43 cpu=176.084s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:22:44 cpu=176.597s] send(0x00) ok
+[2026-03-16 22:22:59 cpu=192.016s] send(0x00) ok
+[2026-03-16 22:22:59 cpu=192.016s] close
+
+=== session 2026-03-16 22:22:59 cpu=192.066s ===
+[2026-03-16 22:22:59 cpu=192.066s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:59 cpu=192.066s] close
+
+=== session 2026-03-16 22:22:59 cpu=192.116s ===
+[2026-03-16 22:22:59 cpu=192.116s] send(0x00) FAILED: no handle
+[2026-03-16 22:22:59 cpu=192.116s] close
+
+=== session 2026-03-16 22:23:00 cpu=192.485s ===
+[2026-03-16 22:23:00 cpu=192.485s] open COM7
+[2026-03-16 22:23:00 cpu=192.485s] opened OK
+[2026-03-16 22:23:00 cpu=192.486s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:23:00 cpu=192.720s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:23:00 cpu=193.222s] send(0x00) ok
+[2026-03-16 22:23:16 cpu=208.626s] send(0x00) ok
+[2026-03-16 22:23:16 cpu=208.626s] close
+
+=== session 2026-03-16 22:23:16 cpu=208.676s ===
+[2026-03-16 22:23:16 cpu=208.676s] send(0x00) FAILED: no handle
+[2026-03-16 22:23:16 cpu=208.676s] close
+
+=== session 2026-03-16 22:23:16 cpu=208.724s ===
+[2026-03-16 22:23:16 cpu=208.724s] send(0x00) FAILED: no handle
+[2026-03-16 22:23:16 cpu=208.724s] close
+
+=== session 2026-03-16 22:23:16 cpu=209.094s ===
+[2026-03-16 22:23:16 cpu=209.094s] open COM7
+[2026-03-16 22:23:16 cpu=209.094s] opened OK
+[2026-03-16 22:23:16 cpu=209.094s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:23:16 cpu=209.329s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:23:17 cpu=209.845s] send(0x00) ok
+[2026-03-16 22:23:32 cpu=225.282s] send(0x00) ok
+[2026-03-16 22:23:32 cpu=225.282s] close
+
+=== session 2026-03-16 22:23:33 cpu=225.330s ===
+[2026-03-16 22:23:33 cpu=225.330s] send(0x00) FAILED: no handle
+[2026-03-16 22:23:33 cpu=225.330s] close
+
+=== session 2026-03-16 22:23:33 cpu=225.377s ===
+[2026-03-16 22:23:33 cpu=225.377s] send(0x00) FAILED: no handle
+[2026-03-16 22:23:33 cpu=225.377s] close
+
+=== session 2026-03-16 22:23:33 cpu=225.749s ===
+[2026-03-16 22:23:33 cpu=225.749s] open COM7
+[2026-03-16 22:23:33 cpu=225.749s] opened OK
+[2026-03-16 22:23:33 cpu=225.749s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:23:33 cpu=225.984s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:23:34 cpu=226.499s] send(0x00) ok
+[2026-03-16 22:23:49 cpu=241.864s] send(0x00) ok
+[2026-03-16 22:23:49 cpu=241.864s] close
+
+=== session 2026-03-16 22:23:49 cpu=241.908s ===
+[2026-03-16 22:23:49 cpu=241.908s] send(0x00) FAILED: no handle
+[2026-03-16 22:23:49 cpu=241.908s] close
+
+=== session 2026-03-16 22:23:49 cpu=241.951s ===
+[2026-03-16 22:23:49 cpu=241.951s] send(0x00) FAILED: no handle
+[2026-03-16 22:23:49 cpu=241.951s] close
+
+=== session 2026-03-16 22:23:49 cpu=242.318s ===
+[2026-03-16 22:23:49 cpu=242.318s] open COM7
+[2026-03-16 22:23:49 cpu=242.318s] opened OK
+[2026-03-16 22:23:49 cpu=242.318s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:23:50 cpu=242.550s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:23:50 cpu=243.051s] send(0x00) ok
+[2026-03-16 22:24:06 cpu=258.414s] send(0x00) ok
+[2026-03-16 22:24:06 cpu=258.414s] close
+
+=== session 2026-03-16 22:24:06 cpu=258.458s ===
+[2026-03-16 22:24:06 cpu=258.458s] send(0x00) FAILED: no handle
+[2026-03-16 22:24:06 cpu=258.458s] close
+
+=== session 2026-03-16 22:24:06 cpu=258.504s ===
+[2026-03-16 22:24:06 cpu=258.505s] send(0x00) FAILED: no handle
+[2026-03-16 22:24:06 cpu=258.505s] close
+
+=== session 2026-03-16 22:24:21 cpu=273.600s ===
+[2026-03-16 22:24:21 cpu=273.600s] open COM7
+[2026-03-16 22:24:21 cpu=273.600s] opened OK
+[2026-03-16 22:24:21 cpu=273.605s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:24:21 cpu=273.846s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:24:22 cpu=274.361s] send(0x00) ok
+[2026-03-16 22:24:37 cpu=289.701s] send(0x00) ok
+[2026-03-16 22:24:37 cpu=289.701s] close
+
+=== session 2026-03-16 22:24:49 cpu=301.447s ===
+[2026-03-16 22:24:49 cpu=301.447s] ensureAlive: no comPort set
+
+=== session 2026-03-16 22:25:51 cpu=364.184s ===
+[2026-03-16 22:25:51 cpu=364.184s] open COM7
+[2026-03-16 22:25:51 cpu=364.184s] opened OK
+[2026-03-16 22:25:51 cpu=364.184s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:25:52 cpu=364.427s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+
+=== session 2026-03-16 22:25:58 cpu=370.708s ===
+[2026-03-16 22:25:58 cpu=370.708s] open COM7
+[2026-03-16 22:25:58 cpu=370.708s] opened OK
+[2026-03-16 22:25:58 cpu=370.708s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:25:58 cpu=370.942s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:25:59 cpu=371.457s] send(0x00) ok
+[2026-03-16 22:26:14 cpu=386.840s] send(0x00) ok
+[2026-03-16 22:26:14 cpu=386.840s] close
+
+=== session 2026-03-16 22:26:14 cpu=386.884s ===
+[2026-03-16 22:26:14 cpu=386.884s] send(0x00) FAILED: no handle
+[2026-03-16 22:26:14 cpu=386.884s] close
+
+=== session 2026-03-16 22:26:14 cpu=386.928s ===
+[2026-03-16 22:26:14 cpu=386.928s] send(0x00) FAILED: no handle
+[2026-03-16 22:26:14 cpu=386.929s] close
+
+=== session 2026-03-16 22:26:14 cpu=387.293s ===
+[2026-03-16 22:26:14 cpu=387.293s] open COM7
+[2026-03-16 22:26:14 cpu=387.293s] opened OK
+[2026-03-16 22:26:14 cpu=387.293s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:26:15 cpu=387.526s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:26:15 cpu=388.039s] send(0x00) ok
+[2026-03-16 22:26:31 cpu=403.407s] send(0x00) ok
+[2026-03-16 22:26:31 cpu=403.407s] close
+
+=== session 2026-03-16 22:26:31 cpu=403.452s ===
+[2026-03-16 22:26:31 cpu=403.452s] send(0x00) FAILED: no handle
+[2026-03-16 22:26:31 cpu=403.452s] close
+
+=== session 2026-03-16 22:26:31 cpu=403.495s ===
+[2026-03-16 22:26:31 cpu=403.495s] send(0x00) FAILED: no handle
+[2026-03-16 22:26:31 cpu=403.495s] close
+
+=== session 2026-03-16 22:26:31 cpu=403.860s ===
+[2026-03-16 22:26:31 cpu=403.860s] open COM7
+[2026-03-16 22:26:31 cpu=403.861s] opened OK
+[2026-03-16 22:26:31 cpu=403.861s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:26:31 cpu=404.094s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:26:32 cpu=404.608s] send(0x00) ok
+[2026-03-16 22:26:47 cpu=419.966s] send(0x00) ok
+[2026-03-16 22:26:47 cpu=419.966s] close
+
+=== session 2026-03-16 22:26:47 cpu=420.011s ===
+[2026-03-16 22:26:47 cpu=420.011s] send(0x00) FAILED: no handle
+[2026-03-16 22:26:47 cpu=420.011s] close
+
+=== session 2026-03-16 22:26:47 cpu=420.055s ===
+[2026-03-16 22:26:47 cpu=420.055s] send(0x00) FAILED: no handle
+[2026-03-16 22:26:47 cpu=420.055s] close
+
+=== session 2026-03-16 22:26:48 cpu=420.420s ===
+[2026-03-16 22:26:48 cpu=420.420s] open COM7
+[2026-03-16 22:26:48 cpu=420.420s] opened OK
+[2026-03-16 22:26:48 cpu=420.420s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:26:48 cpu=420.654s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:26:48 cpu=421.169s] send(0x00) ok
+[2026-03-16 22:27:04 cpu=436.581s] send(0x00) ok
+[2026-03-16 22:27:04 cpu=436.581s] close
+
+=== session 2026-03-16 22:27:04 cpu=436.626s ===
+[2026-03-16 22:27:04 cpu=436.626s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:04 cpu=436.626s] close
+
+=== session 2026-03-16 22:27:04 cpu=436.672s ===
+[2026-03-16 22:27:04 cpu=436.672s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:04 cpu=436.672s] close
+
+=== session 2026-03-16 22:27:04 cpu=437.038s ===
+[2026-03-16 22:27:04 cpu=437.038s] open COM7
+[2026-03-16 22:27:04 cpu=437.038s] opened OK
+[2026-03-16 22:27:04 cpu=437.038s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:27:04 cpu=437.272s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:27:05 cpu=437.773s] send(0x00) ok
+[2026-03-16 22:27:20 cpu=453.090s] send(0x00) ok
+[2026-03-16 22:27:20 cpu=453.090s] close
+
+=== session 2026-03-16 22:27:20 cpu=453.138s ===
+[2026-03-16 22:27:20 cpu=453.138s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:20 cpu=453.138s] close
+
+=== session 2026-03-16 22:27:20 cpu=453.182s ===
+[2026-03-16 22:27:20 cpu=453.182s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:20 cpu=453.182s] close
+
+=== session 2026-03-16 22:27:21 cpu=453.545s ===
+[2026-03-16 22:27:21 cpu=453.545s] open COM7
+[2026-03-16 22:27:21 cpu=453.545s] opened OK
+[2026-03-16 22:27:21 cpu=453.546s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:27:21 cpu=453.779s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:27:21 cpu=454.293s] send(0x00) ok
+[2026-03-16 22:27:37 cpu=469.682s] send(0x00) ok
+[2026-03-16 22:27:37 cpu=469.682s] close
+
+=== session 2026-03-16 22:27:37 cpu=469.726s ===
+[2026-03-16 22:27:37 cpu=469.726s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:37 cpu=469.726s] close
+
+=== session 2026-03-16 22:27:37 cpu=469.769s ===
+[2026-03-16 22:27:37 cpu=469.769s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:37 cpu=469.769s] close
+
+=== session 2026-03-16 22:27:37 cpu=470.136s ===
+[2026-03-16 22:27:37 cpu=470.137s] open COM7
+[2026-03-16 22:27:37 cpu=470.137s] opened OK
+[2026-03-16 22:27:37 cpu=470.137s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:27:38 cpu=470.369s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:27:38 cpu=470.883s] send(0x00) ok
+[2026-03-16 22:27:53 cpu=486.286s] send(0x00) ok
+[2026-03-16 22:27:53 cpu=486.286s] close
+
+=== session 2026-03-16 22:27:54 cpu=486.333s ===
+[2026-03-16 22:27:54 cpu=486.333s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:54 cpu=486.333s] close
+
+=== session 2026-03-16 22:27:54 cpu=486.378s ===
+[2026-03-16 22:27:54 cpu=486.378s] send(0x00) FAILED: no handle
+[2026-03-16 22:27:54 cpu=486.378s] close
+
+=== session 2026-03-16 22:27:54 cpu=486.739s ===
+[2026-03-16 22:27:54 cpu=486.739s] open COM7
+[2026-03-16 22:27:54 cpu=486.739s] opened OK
+[2026-03-16 22:27:54 cpu=486.739s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:27:54 cpu=486.973s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:27:55 cpu=487.484s] send(0x00) ok
+[2026-03-16 22:28:10 cpu=502.922s] send(0x00) ok
+[2026-03-16 22:28:10 cpu=502.922s] close
+
+=== session 2026-03-16 22:28:10 cpu=502.966s ===
+[2026-03-16 22:28:10 cpu=502.966s] send(0x00) FAILED: no handle
+[2026-03-16 22:28:10 cpu=502.966s] close
+
+=== session 2026-03-16 22:28:10 cpu=503.013s ===
+[2026-03-16 22:28:10 cpu=503.013s] send(0x00) FAILED: no handle
+[2026-03-16 22:28:10 cpu=503.013s] close
+
+=== session 2026-03-16 22:29:11 cpu=563.601s ===
+[2026-03-16 22:29:11 cpu=563.601s] open COM7
+[2026-03-16 22:29:11 cpu=563.601s] opened OK
+[2026-03-16 22:29:11 cpu=563.601s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:29:11 cpu=563.834s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:29:12 cpu=564.338s] send(0x00) ok
+[2026-03-16 22:29:27 cpu=579.630s] send(0x00) ok
+[2026-03-16 22:29:27 cpu=579.631s] close
+
+=== session 2026-03-16 22:29:34 cpu=586.810s ===
+[2026-03-16 22:29:34 cpu=586.810s] open COM7
+[2026-03-16 22:29:34 cpu=586.810s] opened OK
+[2026-03-16 22:29:34 cpu=586.810s] isHidAlive: begin COM7 fg=3999994 game=3999994 focused=true
+[2026-03-16 22:29:34 cpu=587.050s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+
+=== session 2026-03-16 22:29:44 cpu=596.564s ===
+[2026-03-16 22:29:44 cpu=596.564s] open COM7
+[2026-03-16 22:29:44 cpu=596.564s] opened OK
+[2026-03-16 22:29:44 cpu=596.564s] send(0x40) ok
+[2026-03-16 22:29:44 cpu=596.773s] send(0x00) ok
+
+=== session 2026-03-16 22:30:49 cpu=661.919s ===
+[2026-03-16 22:30:49 cpu=661.919s] open COM7
+[2026-03-16 22:30:49 cpu=661.919s] opened OK
+[2026-03-16 22:30:49 cpu=661.919s] sendF5 start
+[2026-03-16 22:30:49 cpu=661.919s] send(0x40) ok
+[2026-03-16 22:30:49 cpu=662.134s] send(0x00) ok
+[2026-03-16 22:30:49 cpu=662.134s] sendF5 done
+
+=== session 2026-03-16 22:32:14 cpu=22.821s ===
+[2026-03-16 22:32:14 cpu=22.821s] open COM7
+[2026-03-16 22:32:14 cpu=22.821s] opened OK
+[2026-03-16 22:32:14 cpu=22.821s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:14 cpu=23.051s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+
+=== session 2026-03-16 22:32:18 cpu=27.604s ===
+[2026-03-16 22:32:18 cpu=27.604s] open COM7
+[2026-03-16 22:32:18 cpu=27.604s] opened OK
+[2026-03-16 22:32:18 cpu=27.604s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:19 cpu=27.836s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:19 cpu=28.349s] send(0x00) ok
+[2026-03-16 22:32:20 cpu=29.128s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:20 cpu=29.360s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:20 cpu=29.360s] sendF5 start
+[2026-03-16 22:32:20 cpu=29.360s] send(0x40) ok
+[2026-03-16 22:32:20 cpu=29.564s] send(0x00) ok
+[2026-03-16 22:32:20 cpu=29.564s] sendF5 done
+[2026-03-16 22:32:22 cpu=31.549s] send(0x00) ok
+[2026-03-16 22:32:22 cpu=31.551s] send(0x00) ok
+[2026-03-16 22:32:22 cpu=31.611s] send(0x00) ok
+[2026-03-16 22:32:22 cpu=31.673s] send(0x00) ok
+[2026-03-16 22:32:22 cpu=31.734s] send(0x00) ok
+[2026-03-16 22:32:28 cpu=37.468s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:28 cpu=37.702s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:28 cpu=37.702s] sendF5 start
+[2026-03-16 22:32:28 cpu=37.703s] send(0x40) ok
+[2026-03-16 22:32:29 cpu=37.904s] send(0x00) ok
+[2026-03-16 22:32:29 cpu=37.904s] sendF5 done
+[2026-03-16 22:32:31 cpu=39.877s] send(0x00) ok
+[2026-03-16 22:32:31 cpu=39.986s] send(0x00) ok
+[2026-03-16 22:32:31 cpu=40.047s] send(0x00) ok
+[2026-03-16 22:32:31 cpu=40.109s] send(0x00) ok
+[2026-03-16 22:32:31 cpu=40.172s] send(0x00) ok
+[2026-03-16 22:32:32 cpu=41.235s] send(0x00) ok
+[2026-03-16 22:32:32 cpu=41.297s] send(0x00) ok
+[2026-03-16 22:32:32 cpu=41.360s] send(0x00) ok
+[2026-03-16 22:32:32 cpu=41.424s] send(0x00) ok
+[2026-03-16 22:32:32 cpu=41.426s] send(0x01) ok
+[2026-03-16 22:32:33 cpu=42.226s] send(0x02) ok
+[2026-03-16 22:32:34 cpu=43.022s] send(0x01) ok
+[2026-03-16 22:32:34 cpu=43.709s] send(0x02) ok
+[2026-03-16 22:32:35 cpu=44.395s] send(0x00) ok
+[2026-03-16 22:32:37 cpu=45.833s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:37 cpu=46.067s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:37 cpu=46.067s] sendF5 start
+[2026-03-16 22:32:37 cpu=46.067s] send(0x40) ok
+[2026-03-16 22:32:37 cpu=46.272s] send(0x00) ok
+[2026-03-16 22:32:37 cpu=46.272s] sendF5 done
+[2026-03-16 22:32:39 cpu=48.256s] send(0x00) ok
+[2026-03-16 22:32:39 cpu=48.256s] close
+
+=== session 2026-03-16 22:32:45 cpu=53.908s ===
+[2026-03-16 22:32:45 cpu=53.908s] open COM7
+[2026-03-16 22:32:45 cpu=53.908s] opened OK
+[2026-03-16 22:32:45 cpu=53.908s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:45 cpu=54.141s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:45 cpu=54.655s] send(0x00) ok
+[2026-03-16 22:32:46 cpu=55.464s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:46 cpu=55.698s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:46 cpu=55.698s] sendF5 start
+[2026-03-16 22:32:46 cpu=55.698s] send(0x40) ok
+[2026-03-16 22:32:47 cpu=55.903s] send(0x00) ok
+[2026-03-16 22:32:47 cpu=55.903s] sendF5 done
+[2026-03-16 22:32:49 cpu=57.884s] send(0x00) ok
+[2026-03-16 22:32:49 cpu=57.886s] send(0x00) ok
+[2026-03-16 22:32:49 cpu=57.948s] send(0x00) ok
+[2026-03-16 22:32:49 cpu=58.010s] send(0x00) ok
+[2026-03-16 22:32:49 cpu=58.072s] send(0x00) ok
+[2026-03-16 22:32:55 cpu=63.851s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:32:55 cpu=64.084s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:32:55 cpu=64.084s] sendF5 start
+[2026-03-16 22:32:55 cpu=64.084s] send(0x40) ok
+[2026-03-16 22:32:55 cpu=64.286s] send(0x00) ok
+[2026-03-16 22:32:55 cpu=64.286s] sendF5 done
+[2026-03-16 22:32:57 cpu=66.275s] send(0x00) ok
+[2026-03-16 22:32:57 cpu=66.275s] close
+
+=== session 2026-03-16 22:33:03 cpu=71.923s ===
+[2026-03-16 22:33:03 cpu=71.923s] open COM7
+[2026-03-16 22:33:03 cpu=71.924s] opened OK
+[2026-03-16 22:33:03 cpu=71.924s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:03 cpu=72.158s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:03 cpu=72.672s] send(0x00) ok
+[2026-03-16 22:33:04 cpu=73.485s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:04 cpu=73.719s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:04 cpu=73.719s] sendF5 start
+[2026-03-16 22:33:04 cpu=73.719s] send(0x40) ok
+[2026-03-16 22:33:05 cpu=73.922s] send(0x00) ok
+[2026-03-16 22:33:05 cpu=73.922s] sendF5 done
+[2026-03-16 22:33:07 cpu=75.906s] send(0x00) ok
+[2026-03-16 22:33:07 cpu=75.908s] send(0x00) ok
+[2026-03-16 22:33:07 cpu=75.968s] send(0x00) ok
+[2026-03-16 22:33:07 cpu=76.030s] send(0x00) ok
+[2026-03-16 22:33:07 cpu=76.092s] send(0x00) ok
+[2026-03-16 22:33:13 cpu=81.879s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:13 cpu=82.114s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:13 cpu=82.114s] sendF5 start
+[2026-03-16 22:33:13 cpu=82.114s] send(0x40) ok
+[2026-03-16 22:33:13 cpu=82.317s] send(0x00) ok
+[2026-03-16 22:33:13 cpu=82.317s] sendF5 done
+[2026-03-16 22:33:15 cpu=84.307s] send(0x00) ok
+[2026-03-16 22:33:15 cpu=84.307s] close
+
+=== session 2026-03-16 22:33:21 cpu=89.961s ===
+[2026-03-16 22:33:21 cpu=89.961s] open COM7
+[2026-03-16 22:33:21 cpu=89.961s] opened OK
+[2026-03-16 22:33:21 cpu=89.961s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:21 cpu=90.196s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:21 cpu=90.711s] send(0x00) ok
+[2026-03-16 22:33:22 cpu=91.525s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:22 cpu=91.761s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:22 cpu=91.761s] sendF5 start
+[2026-03-16 22:33:22 cpu=91.761s] send(0x40) ok
+[2026-03-16 22:33:23 cpu=91.966s] send(0x00) ok
+[2026-03-16 22:33:23 cpu=91.966s] sendF5 done
+[2026-03-16 22:33:24 cpu=93.689s] send(0x00) ok
+[2026-03-16 22:33:24 cpu=93.691s] send(0x00) ok
+[2026-03-16 22:33:24 cpu=93.750s] send(0x00) ok
+[2026-03-16 22:33:25 cpu=93.812s] send(0x00) ok
+[2026-03-16 22:33:25 cpu=93.873s] send(0x00) ok
+[2026-03-16 22:33:30 cpu=99.608s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:31 cpu=99.843s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:31 cpu=99.843s] sendF5 start
+[2026-03-16 22:33:31 cpu=99.844s] send(0x40) ok
+[2026-03-16 22:33:31 cpu=100.046s] send(0x00) ok
+[2026-03-16 22:33:31 cpu=100.046s] sendF5 done
+[2026-03-16 22:33:33 cpu=102.039s] send(0x00) ok
+[2026-03-16 22:33:33 cpu=102.150s] send(0x00) ok
+[2026-03-16 22:33:33 cpu=102.210s] send(0x00) ok
+[2026-03-16 22:33:33 cpu=102.273s] send(0x00) ok
+[2026-03-16 22:33:33 cpu=102.334s] send(0x00) ok
+[2026-03-16 22:33:34 cpu=103.390s] send(0x00) ok
+[2026-03-16 22:33:34 cpu=103.454s] send(0x00) ok
+[2026-03-16 22:33:34 cpu=103.516s] send(0x00) ok
+[2026-03-16 22:33:34 cpu=103.578s] send(0x00) ok
+[2026-03-16 22:33:34 cpu=103.580s] send(0x01) ok
+[2026-03-16 22:33:35 cpu=104.372s] send(0x02) ok
+[2026-03-16 22:33:36 cpu=105.168s] send(0x01) ok
+[2026-03-16 22:33:37 cpu=105.853s] send(0x02) ok
+[2026-03-16 22:33:37 cpu=106.536s] send(0x00) ok
+[2026-03-16 22:33:39 cpu=107.952s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:39 cpu=108.187s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:39 cpu=108.187s] sendF5 start
+[2026-03-16 22:33:39 cpu=108.187s] send(0x40) ok
+[2026-03-16 22:33:39 cpu=108.389s] send(0x00) ok
+[2026-03-16 22:33:39 cpu=108.389s] sendF5 done
+[2026-03-16 22:33:41 cpu=110.370s] send(0x00) ok
+[2026-03-16 22:33:41 cpu=110.370s] close
+
+=== session 2026-03-16 22:33:47 cpu=115.968s ===
+[2026-03-16 22:33:47 cpu=115.968s] open COM7
+[2026-03-16 22:33:47 cpu=115.968s] opened OK
+[2026-03-16 22:33:47 cpu=115.968s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:47 cpu=116.202s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:47 cpu=116.704s] send(0x00) ok
+[2026-03-16 22:33:48 cpu=117.499s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:48 cpu=117.734s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:48 cpu=117.734s] sendF5 start
+[2026-03-16 22:33:48 cpu=117.734s] send(0x40) ok
+[2026-03-16 22:33:49 cpu=117.935s] send(0x00) ok
+[2026-03-16 22:33:49 cpu=117.935s] sendF5 done
+[2026-03-16 22:33:51 cpu=119.904s] send(0x00) ok
+[2026-03-16 22:33:51 cpu=119.906s] send(0x00) ok
+[2026-03-16 22:33:51 cpu=119.968s] send(0x00) ok
+[2026-03-16 22:33:51 cpu=120.031s] send(0x00) ok
+[2026-03-16 22:33:51 cpu=120.094s] send(0x00) ok
+[2026-03-16 22:33:57 cpu=125.883s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:33:57 cpu=126.117s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:33:57 cpu=126.117s] sendF5 start
+[2026-03-16 22:33:57 cpu=126.118s] send(0x40) ok
+[2026-03-16 22:33:57 cpu=126.321s] send(0x00) ok
+[2026-03-16 22:33:57 cpu=126.321s] sendF5 done
+[2026-03-16 22:33:59 cpu=128.313s] send(0x00) ok
+[2026-03-16 22:33:59 cpu=128.313s] close
+
+=== session 2026-03-16 22:34:05 cpu=133.915s ===
+[2026-03-16 22:34:05 cpu=133.915s] open COM7
+[2026-03-16 22:34:05 cpu=133.915s] opened OK
+[2026-03-16 22:34:05 cpu=133.915s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:05 cpu=134.149s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:05 cpu=134.650s] send(0x00) ok
+[2026-03-16 22:34:06 cpu=135.462s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:06 cpu=135.696s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:06 cpu=135.696s] sendF5 start
+[2026-03-16 22:34:06 cpu=135.697s] send(0x40) ok
+[2026-03-16 22:34:07 cpu=135.899s] send(0x00) ok
+[2026-03-16 22:34:07 cpu=135.899s] sendF5 done
+[2026-03-16 22:34:09 cpu=137.886s] send(0x00) ok
+[2026-03-16 22:34:09 cpu=137.888s] send(0x00) ok
+[2026-03-16 22:34:09 cpu=137.948s] send(0x00) ok
+[2026-03-16 22:34:09 cpu=138.010s] send(0x00) ok
+[2026-03-16 22:34:09 cpu=138.071s] send(0x00) ok
+[2026-03-16 22:34:15 cpu=143.858s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:15 cpu=144.094s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:15 cpu=144.094s] sendF5 start
+[2026-03-16 22:34:15 cpu=144.094s] send(0x40) ok
+[2026-03-16 22:34:15 cpu=144.309s] send(0x00) ok
+[2026-03-16 22:34:15 cpu=144.309s] sendF5 done
+[2026-03-16 22:34:17 cpu=146.282s] send(0x00) ok
+[2026-03-16 22:34:17 cpu=146.282s] close
+
+=== session 2026-03-16 22:34:23 cpu=151.941s ===
+[2026-03-16 22:34:23 cpu=151.941s] open COM7
+[2026-03-16 22:34:23 cpu=151.941s] opened OK
+[2026-03-16 22:34:23 cpu=151.941s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:23 cpu=152.174s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:23 cpu=152.687s] send(0x00) ok
+[2026-03-16 22:34:24 cpu=153.498s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:24 cpu=153.731s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:24 cpu=153.731s] sendF5 start
+[2026-03-16 22:34:24 cpu=153.731s] send(0x40) ok
+[2026-03-16 22:34:25 cpu=153.934s] send(0x00) ok
+[2026-03-16 22:34:25 cpu=153.934s] sendF5 done
+[2026-03-16 22:34:27 cpu=155.912s] send(0x00) ok
+[2026-03-16 22:34:27 cpu=155.914s] send(0x00) ok
+[2026-03-16 22:34:27 cpu=155.975s] send(0x00) ok
+[2026-03-16 22:34:27 cpu=156.039s] send(0x00) ok
+[2026-03-16 22:34:27 cpu=156.102s] send(0x00) ok
+[2026-03-16 22:34:33 cpu=161.859s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:33 cpu=162.096s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:33 cpu=162.096s] sendF5 start
+[2026-03-16 22:34:33 cpu=162.096s] send(0x40) ok
+[2026-03-16 22:34:33 cpu=162.299s] send(0x00) ok
+[2026-03-16 22:34:33 cpu=162.299s] sendF5 done
+[2026-03-16 22:34:35 cpu=164.282s] send(0x00) ok
+[2026-03-16 22:34:35 cpu=164.393s] send(0x00) ok
+[2026-03-16 22:34:35 cpu=164.454s] send(0x00) ok
+[2026-03-16 22:34:35 cpu=164.515s] send(0x00) ok
+[2026-03-16 22:34:35 cpu=164.578s] send(0x00) ok
+[2026-03-16 22:34:36 cpu=165.575s] send(0x00) ok
+[2026-03-16 22:34:36 cpu=165.637s] send(0x00) ok
+[2026-03-16 22:34:36 cpu=165.699s] send(0x00) ok
+[2026-03-16 22:34:36 cpu=165.762s] send(0x00) ok
+[2026-03-16 22:34:37 cpu=165.765s] send(0x01) ok
+[2026-03-16 22:34:37 cpu=166.555s] send(0x02) ok
+[2026-03-16 22:34:38 cpu=167.348s] send(0x01) ok
+[2026-03-16 22:34:39 cpu=168.035s] send(0x02) ok
+[2026-03-16 22:34:39 cpu=168.720s] send(0x00) ok
+[2026-03-16 22:34:41 cpu=170.215s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:41 cpu=170.449s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:41 cpu=170.449s] sendF5 start
+[2026-03-16 22:34:41 cpu=170.449s] send(0x40) ok
+[2026-03-16 22:34:41 cpu=170.654s] send(0x00) ok
+[2026-03-16 22:34:41 cpu=170.654s] sendF5 done
+[2026-03-16 22:34:43 cpu=172.644s] send(0x00) ok
+[2026-03-16 22:34:43 cpu=172.644s] close
+
+=== session 2026-03-16 22:34:49 cpu=178.296s ===
+[2026-03-16 22:34:49 cpu=178.296s] open COM7
+[2026-03-16 22:34:49 cpu=178.296s] opened OK
+[2026-03-16 22:34:49 cpu=178.296s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:49 cpu=178.529s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:50 cpu=179.042s] send(0x00) ok
+[2026-03-16 22:34:51 cpu=179.842s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:51 cpu=180.076s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:51 cpu=180.076s] sendF5 start
+[2026-03-16 22:34:51 cpu=180.076s] send(0x40) ok
+[2026-03-16 22:34:51 cpu=180.281s] send(0x00) ok
+[2026-03-16 22:34:51 cpu=180.281s] sendF5 done
+[2026-03-16 22:34:53 cpu=182.265s] send(0x00) ok
+[2026-03-16 22:34:53 cpu=182.267s] send(0x00) ok
+[2026-03-16 22:34:53 cpu=182.327s] send(0x00) ok
+[2026-03-16 22:34:53 cpu=182.389s] send(0x00) ok
+[2026-03-16 22:34:53 cpu=182.452s] send(0x00) ok
+[2026-03-16 22:34:59 cpu=188.201s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:34:59 cpu=188.435s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:34:59 cpu=188.435s] sendF5 start
+[2026-03-16 22:34:59 cpu=188.435s] send(0x40) ok
+[2026-03-16 22:34:59 cpu=188.639s] send(0x00) ok
+[2026-03-16 22:34:59 cpu=188.639s] sendF5 done
+[2026-03-16 22:35:01 cpu=190.615s] send(0x00) ok
+[2026-03-16 22:35:01 cpu=190.615s] close
+
+=== session 2026-03-16 22:35:07 cpu=196.238s ===
+[2026-03-16 22:35:07 cpu=196.238s] open COM7
+[2026-03-16 22:35:07 cpu=196.238s] opened OK
+[2026-03-16 22:35:07 cpu=196.238s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:07 cpu=196.473s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:08 cpu=196.976s] send(0x00) ok
+[2026-03-16 22:35:09 cpu=197.779s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:09 cpu=198.012s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:09 cpu=198.012s] sendF5 start
+[2026-03-16 22:35:09 cpu=198.013s] send(0x40) ok
+[2026-03-16 22:35:09 cpu=198.217s] send(0x00) ok
+[2026-03-16 22:35:09 cpu=198.217s] sendF5 done
+[2026-03-16 22:35:11 cpu=200.215s] send(0x00) ok
+[2026-03-16 22:35:11 cpu=200.217s] send(0x00) ok
+[2026-03-16 22:35:11 cpu=200.276s] send(0x00) ok
+[2026-03-16 22:35:11 cpu=200.338s] send(0x00) ok
+[2026-03-16 22:35:11 cpu=200.401s] send(0x00) ok
+[2026-03-16 22:35:17 cpu=206.139s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:17 cpu=206.374s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:17 cpu=206.374s] sendF5 start
+[2026-03-16 22:35:17 cpu=206.374s] send(0x40) ok
+[2026-03-16 22:35:17 cpu=206.576s] send(0x00) ok
+[2026-03-16 22:35:17 cpu=206.576s] sendF5 done
+[2026-03-16 22:35:19 cpu=208.559s] send(0x00) ok
+[2026-03-16 22:35:19 cpu=208.559s] close
+
+=== session 2026-03-16 22:35:25 cpu=214.180s ===
+[2026-03-16 22:35:25 cpu=214.180s] open COM7
+[2026-03-16 22:35:25 cpu=214.180s] opened OK
+[2026-03-16 22:35:25 cpu=214.180s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:25 cpu=214.414s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:26 cpu=214.927s] send(0x00) ok
+[2026-03-16 22:35:26 cpu=215.739s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:27 cpu=215.972s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:27 cpu=215.972s] sendF5 start
+[2026-03-16 22:35:27 cpu=215.972s] send(0x40) ok
+[2026-03-16 22:35:27 cpu=216.176s] send(0x00) ok
+[2026-03-16 22:35:27 cpu=216.176s] sendF5 done
+[2026-03-16 22:35:29 cpu=218.167s] send(0x00) ok
+[2026-03-16 22:35:29 cpu=218.169s] send(0x00) ok
+[2026-03-16 22:35:29 cpu=218.229s] send(0x00) ok
+[2026-03-16 22:35:29 cpu=218.291s] send(0x00) ok
+[2026-03-16 22:35:29 cpu=218.354s] send(0x00) ok
+[2026-03-16 22:35:35 cpu=224.114s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:35 cpu=224.346s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:35 cpu=224.346s] sendF5 start
+[2026-03-16 22:35:35 cpu=224.346s] send(0x40) ok
+[2026-03-16 22:35:35 cpu=224.550s] send(0x00) ok
+[2026-03-16 22:35:35 cpu=224.550s] sendF5 done
+[2026-03-16 22:35:37 cpu=226.533s] send(0x00) ok
+[2026-03-16 22:35:37 cpu=226.645s] send(0x00) ok
+[2026-03-16 22:35:37 cpu=226.706s] send(0x00) ok
+[2026-03-16 22:35:38 cpu=226.769s] send(0x00) ok
+[2026-03-16 22:35:38 cpu=226.832s] send(0x00) ok
+[2026-03-16 22:35:39 cpu=227.893s] send(0x00) ok
+[2026-03-16 22:35:39 cpu=227.955s] send(0x00) ok
+[2026-03-16 22:35:39 cpu=228.017s] send(0x00) ok
+[2026-03-16 22:35:39 cpu=228.079s] send(0x00) ok
+[2026-03-16 22:35:39 cpu=228.081s] send(0x01) ok
+[2026-03-16 22:35:40 cpu=228.875s] send(0x02) ok
+[2026-03-16 22:35:40 cpu=229.672s] send(0x01) ok
+[2026-03-16 22:35:41 cpu=230.357s] send(0x02) ok
+[2026-03-16 22:35:42 cpu=231.045s] send(0x00) ok
+[2026-03-16 22:35:43 cpu=232.466s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:43 cpu=232.701s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:43 cpu=232.701s] sendF5 start
+[2026-03-16 22:35:43 cpu=232.701s] send(0x40) ok
+[2026-03-16 22:35:44 cpu=232.906s] send(0x00) ok
+[2026-03-16 22:35:44 cpu=232.906s] sendF5 done
+[2026-03-16 22:35:46 cpu=234.880s] send(0x00) ok
+[2026-03-16 22:35:46 cpu=234.880s] close
+
+=== session 2026-03-16 22:35:51 cpu=240.487s ===
+[2026-03-16 22:35:51 cpu=240.487s] open COM7
+[2026-03-16 22:35:51 cpu=240.487s] opened OK
+[2026-03-16 22:35:51 cpu=240.488s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:51 cpu=240.723s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:52 cpu=241.224s] send(0x00) ok
+[2026-03-16 22:35:53 cpu=242.026s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:35:53 cpu=242.261s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:35:53 cpu=242.261s] sendF5 start
+[2026-03-16 22:35:53 cpu=242.261s] send(0x40) ok
+[2026-03-16 22:35:53 cpu=242.465s] send(0x00) ok
+[2026-03-16 22:35:53 cpu=242.465s] sendF5 done
+[2026-03-16 22:35:55 cpu=244.445s] send(0x00) ok
+[2026-03-16 22:35:55 cpu=244.447s] send(0x00) ok
+[2026-03-16 22:35:55 cpu=244.508s] send(0x00) ok
+[2026-03-16 22:35:55 cpu=244.570s] send(0x00) ok
+[2026-03-16 22:35:55 cpu=244.632s] send(0x00) ok
+[2026-03-16 22:36:01 cpu=250.389s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:01 cpu=250.624s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:01 cpu=250.624s] sendF5 start
+[2026-03-16 22:36:01 cpu=250.624s] send(0x40) ok
+[2026-03-16 22:36:02 cpu=250.830s] send(0x00) ok
+[2026-03-16 22:36:02 cpu=250.830s] sendF5 done
+[2026-03-16 22:36:04 cpu=252.806s] send(0x00) ok
+[2026-03-16 22:36:04 cpu=252.806s] close
+
+=== session 2026-03-16 22:36:09 cpu=258.447s ===
+[2026-03-16 22:36:09 cpu=258.447s] open COM7
+[2026-03-16 22:36:09 cpu=258.447s] opened OK
+[2026-03-16 22:36:09 cpu=258.447s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:09 cpu=258.685s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:10 cpu=259.188s] send(0x00) ok
+[2026-03-16 22:36:11 cpu=259.993s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:11 cpu=260.227s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:11 cpu=260.227s] sendF5 start
+[2026-03-16 22:36:11 cpu=260.228s] send(0x40) ok
+[2026-03-16 22:36:11 cpu=260.430s] send(0x00) ok
+[2026-03-16 22:36:11 cpu=260.430s] sendF5 done
+[2026-03-16 22:36:13 cpu=262.431s] send(0x00) ok
+[2026-03-16 22:36:13 cpu=262.433s] send(0x00) ok
+[2026-03-16 22:36:13 cpu=262.494s] send(0x00) ok
+[2026-03-16 22:36:13 cpu=262.556s] send(0x00) ok
+[2026-03-16 22:36:13 cpu=262.619s] send(0x00) ok
+[2026-03-16 22:36:19 cpu=268.360s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:19 cpu=268.591s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:19 cpu=268.591s] sendF5 start
+[2026-03-16 22:36:19 cpu=268.591s] send(0x40) ok
+[2026-03-16 22:36:20 cpu=268.794s] send(0x00) ok
+[2026-03-16 22:36:20 cpu=268.794s] sendF5 done
+[2026-03-16 22:36:22 cpu=270.780s] send(0x00) ok
+[2026-03-16 22:36:22 cpu=270.780s] close
+
+=== session 2026-03-16 22:36:27 cpu=276.378s ===
+[2026-03-16 22:36:27 cpu=276.378s] open COM7
+[2026-03-16 22:36:27 cpu=276.378s] opened OK
+[2026-03-16 22:36:27 cpu=276.379s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:27 cpu=276.610s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:28 cpu=277.110s] send(0x00) ok
+[2026-03-16 22:36:29 cpu=277.927s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:29 cpu=278.164s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:29 cpu=278.164s] sendF5 start
+[2026-03-16 22:36:29 cpu=278.164s] send(0x40) ok
+[2026-03-16 22:36:29 cpu=278.366s] send(0x00) ok
+[2026-03-16 22:36:29 cpu=278.366s] sendF5 done
+[2026-03-16 22:36:31 cpu=280.352s] send(0x00) ok
+[2026-03-16 22:36:31 cpu=280.354s] send(0x00) ok
+[2026-03-16 22:36:31 cpu=280.414s] send(0x00) ok
+[2026-03-16 22:36:31 cpu=280.477s] send(0x00) ok
+[2026-03-16 22:36:31 cpu=280.539s] send(0x00) ok
+[2026-03-16 22:36:37 cpu=286.272s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:37 cpu=286.509s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:37 cpu=286.509s] sendF5 start
+[2026-03-16 22:36:37 cpu=286.509s] send(0x40) ok
+[2026-03-16 22:36:37 cpu=286.711s] send(0x00) ok
+[2026-03-16 22:36:37 cpu=286.711s] sendF5 done
+[2026-03-16 22:36:39 cpu=288.685s] send(0x00) ok
+[2026-03-16 22:36:40 cpu=288.798s] send(0x00) ok
+[2026-03-16 22:36:40 cpu=288.858s] send(0x00) ok
+[2026-03-16 22:36:40 cpu=288.922s] send(0x00) ok
+[2026-03-16 22:36:40 cpu=288.984s] send(0x00) ok
+[2026-03-16 22:36:41 cpu=289.985s] send(0x00) ok
+[2026-03-16 22:36:41 cpu=290.048s] send(0x00) ok
+[2026-03-16 22:36:41 cpu=290.112s] send(0x00) ok
+[2026-03-16 22:36:41 cpu=290.174s] send(0x00) ok
+[2026-03-16 22:36:41 cpu=290.176s] send(0x01) ok
+[2026-03-16 22:36:42 cpu=290.972s] send(0x02) ok
+[2026-03-16 22:36:43 cpu=291.772s] send(0x01) ok
+[2026-03-16 22:36:43 cpu=292.460s] send(0x02) ok
+[2026-03-16 22:36:44 cpu=293.146s] send(0x00) ok
+[2026-03-16 22:36:45 cpu=294.653s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:46 cpu=294.886s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:46 cpu=294.886s] sendF5 start
+[2026-03-16 22:36:46 cpu=294.886s] send(0x40) ok
+[2026-03-16 22:36:46 cpu=295.090s] send(0x00) ok
+[2026-03-16 22:36:46 cpu=295.090s] sendF5 done
+[2026-03-16 22:36:48 cpu=297.088s] send(0x00) ok
+[2026-03-16 22:36:48 cpu=297.088s] close
+
+=== session 2026-03-16 22:36:53 cpu=302.729s ===
+[2026-03-16 22:36:53 cpu=302.729s] open COM7
+[2026-03-16 22:36:53 cpu=302.729s] opened OK
+[2026-03-16 22:36:53 cpu=302.729s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:54 cpu=302.964s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:54 cpu=303.480s] send(0x00) ok
+[2026-03-16 22:36:55 cpu=304.293s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:36:55 cpu=304.527s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:36:55 cpu=304.527s] sendF5 start
+[2026-03-16 22:36:55 cpu=304.528s] send(0x40) ok
+[2026-03-16 22:36:55 cpu=304.731s] send(0x00) ok
+[2026-03-16 22:36:55 cpu=304.731s] sendF5 done
+[2026-03-16 22:36:57 cpu=306.725s] send(0x00) ok
+[2026-03-16 22:36:57 cpu=306.727s] send(0x00) ok
+[2026-03-16 22:36:58 cpu=306.787s] send(0x00) ok
+[2026-03-16 22:36:58 cpu=306.850s] send(0x00) ok
+[2026-03-16 22:36:58 cpu=306.913s] send(0x00) ok
+[2026-03-16 22:37:03 cpu=312.634s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:37:04 cpu=312.866s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:37:04 cpu=312.867s] sendF5 start
+[2026-03-16 22:37:04 cpu=312.867s] send(0x40) ok
+[2026-03-16 22:37:04 cpu=313.069s] send(0x00) ok
+[2026-03-16 22:37:04 cpu=313.069s] sendF5 done
+[2026-03-16 22:37:06 cpu=315.057s] send(0x00) ok
+[2026-03-16 22:37:06 cpu=315.057s] close
+
+=== session 2026-03-16 22:37:11 cpu=320.690s ===
+[2026-03-16 22:37:11 cpu=320.690s] open COM7
+[2026-03-16 22:37:11 cpu=320.691s] opened OK
+[2026-03-16 22:37:11 cpu=320.691s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:37:12 cpu=320.922s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:37:12 cpu=321.425s] send(0x00) ok
+[2026-03-16 22:37:13 cpu=322.238s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:37:13 cpu=322.471s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:37:13 cpu=322.472s] sendF5 start
+[2026-03-16 22:37:13 cpu=322.472s] send(0x40) ok
+[2026-03-16 22:37:13 cpu=322.675s] send(0x00) ok
+[2026-03-16 22:37:13 cpu=322.675s] sendF5 done
+[2026-03-16 22:37:15 cpu=324.668s] send(0x00) ok
+[2026-03-16 22:37:15 cpu=324.670s] send(0x00) ok
+[2026-03-16 22:37:15 cpu=324.730s] send(0x00) ok
+[2026-03-16 22:37:16 cpu=324.792s] send(0x00) ok
+[2026-03-16 22:37:16 cpu=324.855s] send(0x00) ok
+[2026-03-16 22:37:21 cpu=330.610s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:37:22 cpu=330.846s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:37:22 cpu=330.846s] sendF5 start
+[2026-03-16 22:37:22 cpu=330.846s] send(0x40) ok
+[2026-03-16 22:37:22 cpu=331.050s] send(0x00) ok
+[2026-03-16 22:37:22 cpu=331.050s] sendF5 done
+[2026-03-16 22:37:24 cpu=333.029s] send(0x00) ok
+[2026-03-16 22:37:24 cpu=333.029s] close
+
+=== session 2026-03-16 22:37:57 cpu=365.799s ===
+[2026-03-16 22:37:57 cpu=365.800s] open COM7
+[2026-03-16 22:37:57 cpu=365.800s] opened OK
+[2026-03-16 22:37:57 cpu=365.800s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:37:57 cpu=366.034s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:37:57 cpu=366.535s] send(0x00) ok
+[2026-03-16 22:37:58 cpu=367.333s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:37:58 cpu=367.565s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:37:58 cpu=367.565s] sendF5 start
+[2026-03-16 22:37:58 cpu=367.565s] send(0x40) ok
+[2026-03-16 22:37:59 cpu=367.770s] send(0x00) ok
+[2026-03-16 22:37:59 cpu=367.770s] sendF5 done
+[2026-03-16 22:38:01 cpu=369.762s] send(0x00) ok
+[2026-03-16 22:38:01 cpu=369.764s] send(0x00) ok
+[2026-03-16 22:38:01 cpu=369.824s] send(0x00) ok
+[2026-03-16 22:38:01 cpu=369.888s] send(0x00) ok
+[2026-03-16 22:38:01 cpu=369.951s] send(0x00) ok
+[2026-03-16 22:38:06 cpu=375.694s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:07 cpu=375.928s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:07 cpu=375.928s] sendF5 start
+[2026-03-16 22:38:07 cpu=375.928s] send(0x40) ok
+[2026-03-16 22:38:07 cpu=376.131s] send(0x00) ok
+[2026-03-16 22:38:07 cpu=376.131s] sendF5 done
+[2026-03-16 22:38:09 cpu=378.123s] send(0x00) ok
+[2026-03-16 22:38:09 cpu=378.235s] send(0x00) ok
+[2026-03-16 22:38:09 cpu=378.297s] send(0x00) ok
+[2026-03-16 22:38:09 cpu=378.360s] send(0x00) ok
+[2026-03-16 22:38:09 cpu=378.422s] send(0x00) ok
+[2026-03-16 22:38:10 cpu=379.425s] send(0x00) ok
+[2026-03-16 22:38:10 cpu=379.486s] send(0x00) ok
+[2026-03-16 22:38:10 cpu=379.549s] send(0x00) ok
+[2026-03-16 22:38:10 cpu=379.614s] send(0x00) ok
+[2026-03-16 22:38:10 cpu=379.616s] send(0x01) ok
+[2026-03-16 22:38:11 cpu=380.413s] send(0x02) ok
+[2026-03-16 22:38:12 cpu=381.211s] send(0x01) ok
+[2026-03-16 22:38:13 cpu=381.899s] send(0x02) ok
+[2026-03-16 22:38:13 cpu=382.591s] send(0x00) ok
+[2026-03-16 22:38:15 cpu=384.081s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:15 cpu=384.316s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:15 cpu=384.316s] sendF5 start
+[2026-03-16 22:38:15 cpu=384.316s] send(0x40) ok
+[2026-03-16 22:38:15 cpu=384.522s] send(0x00) ok
+[2026-03-16 22:38:15 cpu=384.522s] sendF5 done
+[2026-03-16 22:38:17 cpu=386.497s] send(0x00) ok
+[2026-03-16 22:38:17 cpu=386.497s] close
+
+=== session 2026-03-16 22:38:23 cpu=392.121s ===
+[2026-03-16 22:38:23 cpu=392.121s] open COM7
+[2026-03-16 22:38:23 cpu=392.121s] opened OK
+[2026-03-16 22:38:23 cpu=392.121s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:23 cpu=392.354s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:24 cpu=392.855s] send(0x00) ok
+[2026-03-16 22:38:24 cpu=393.653s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:25 cpu=393.885s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:25 cpu=393.885s] sendF5 start
+[2026-03-16 22:38:25 cpu=393.886s] send(0x40) ok
+[2026-03-16 22:38:25 cpu=394.090s] send(0x00) ok
+[2026-03-16 22:38:25 cpu=394.090s] sendF5 done
+[2026-03-16 22:38:27 cpu=396.076s] send(0x00) ok
+[2026-03-16 22:38:27 cpu=396.078s] send(0x00) ok
+[2026-03-16 22:38:27 cpu=396.138s] send(0x00) ok
+[2026-03-16 22:38:27 cpu=396.201s] send(0x00) ok
+[2026-03-16 22:38:27 cpu=396.265s] send(0x00) ok
+[2026-03-16 22:38:33 cpu=402.020s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:33 cpu=402.254s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:33 cpu=402.254s] sendF5 start
+[2026-03-16 22:38:33 cpu=402.255s] send(0x40) ok
+[2026-03-16 22:38:33 cpu=402.460s] send(0x00) ok
+[2026-03-16 22:38:33 cpu=402.460s] sendF5 done
+[2026-03-16 22:38:35 cpu=404.448s] send(0x00) ok
+[2026-03-16 22:38:35 cpu=404.448s] close
+
+=== session 2026-03-16 22:38:41 cpu=410.114s ===
+[2026-03-16 22:38:41 cpu=410.114s] open COM7
+[2026-03-16 22:38:41 cpu=410.114s] opened OK
+[2026-03-16 22:38:41 cpu=410.115s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:41 cpu=410.347s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:42 cpu=410.850s] send(0x00) ok
+[2026-03-16 22:38:42 cpu=411.648s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:43 cpu=411.881s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:43 cpu=411.881s] sendF5 start
+[2026-03-16 22:38:43 cpu=411.881s] send(0x40) ok
+[2026-03-16 22:38:43 cpu=412.085s] send(0x00) ok
+[2026-03-16 22:38:43 cpu=412.085s] sendF5 done
+[2026-03-16 22:38:45 cpu=414.065s] send(0x00) ok
+[2026-03-16 22:38:45 cpu=414.066s] send(0x00) ok
+[2026-03-16 22:38:45 cpu=414.126s] send(0x00) ok
+[2026-03-16 22:38:45 cpu=414.188s] send(0x00) ok
+[2026-03-16 22:38:45 cpu=414.250s] send(0x00) ok
+[2026-03-16 22:38:51 cpu=420.028s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:38:51 cpu=420.261s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:38:51 cpu=420.261s] sendF5 start
+[2026-03-16 22:38:51 cpu=420.261s] send(0x40) ok
+[2026-03-16 22:38:51 cpu=420.464s] send(0x00) ok
+[2026-03-16 22:38:51 cpu=420.464s] sendF5 done
+[2026-03-16 22:38:53 cpu=422.441s] send(0x00) ok
+[2026-03-16 22:38:53 cpu=422.441s] close
+
+=== session 2026-03-16 22:39:11 cpu=440.670s ===
+[2026-03-16 22:39:11 cpu=440.670s] open COM7
+[2026-03-16 22:39:11 cpu=440.670s] opened OK
+[2026-03-16 22:39:11 cpu=440.671s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:12 cpu=440.904s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:12 cpu=441.416s] send(0x00) ok
+[2026-03-16 22:39:13 cpu=442.228s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:13 cpu=442.461s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:13 cpu=442.461s] sendF5 start
+[2026-03-16 22:39:13 cpu=442.461s] send(0x40) ok
+[2026-03-16 22:39:13 cpu=442.665s] send(0x00) ok
+[2026-03-16 22:39:13 cpu=442.665s] sendF5 done
+[2026-03-16 22:39:15 cpu=444.646s] send(0x00) ok
+[2026-03-16 22:39:15 cpu=444.648s] send(0x00) ok
+[2026-03-16 22:39:15 cpu=444.706s] send(0x00) ok
+[2026-03-16 22:39:16 cpu=444.769s] send(0x00) ok
+[2026-03-16 22:39:16 cpu=444.830s] send(0x00) ok
+[2026-03-16 22:39:21 cpu=450.564s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:22 cpu=450.797s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:22 cpu=450.797s] sendF5 start
+[2026-03-16 22:39:22 cpu=450.797s] send(0x40) ok
+[2026-03-16 22:39:22 cpu=451.000s] send(0x00) ok
+[2026-03-16 22:39:22 cpu=451.000s] sendF5 done
+[2026-03-16 22:39:24 cpu=452.996s] send(0x00) ok
+[2026-03-16 22:39:24 cpu=453.108s] send(0x00) ok
+[2026-03-16 22:39:24 cpu=453.169s] send(0x00) ok
+[2026-03-16 22:39:24 cpu=453.232s] send(0x00) ok
+[2026-03-16 22:39:24 cpu=453.296s] send(0x00) ok
+[2026-03-16 22:39:25 cpu=454.349s] send(0x00) ok
+[2026-03-16 22:39:25 cpu=454.412s] send(0x00) ok
+[2026-03-16 22:39:25 cpu=454.474s] send(0x00) ok
+[2026-03-16 22:39:25 cpu=454.536s] send(0x00) ok
+[2026-03-16 22:39:25 cpu=454.539s] send(0x01) ok
+[2026-03-16 22:39:26 cpu=455.332s] send(0x02) ok
+[2026-03-16 22:39:27 cpu=456.125s] send(0x01) ok
+[2026-03-16 22:39:28 cpu=456.808s] send(0x02) ok
+[2026-03-16 22:39:28 cpu=457.492s] send(0x00) ok
+[2026-03-16 22:39:30 cpu=458.911s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:30 cpu=459.145s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:30 cpu=459.146s] sendF5 start
+[2026-03-16 22:39:30 cpu=459.146s] send(0x40) ok
+[2026-03-16 22:39:30 cpu=459.349s] send(0x00) ok
+[2026-03-16 22:39:30 cpu=459.349s] sendF5 done
+[2026-03-16 22:39:32 cpu=461.341s] send(0x00) ok
+[2026-03-16 22:39:32 cpu=461.341s] close
+
+=== session 2026-03-16 22:39:38 cpu=466.988s ===
+[2026-03-16 22:39:38 cpu=466.988s] open COM7
+[2026-03-16 22:39:38 cpu=466.988s] opened OK
+[2026-03-16 22:39:38 cpu=466.988s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:38 cpu=467.221s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:38 cpu=467.735s] send(0x00) ok
+[2026-03-16 22:39:39 cpu=468.535s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:40 cpu=468.768s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:40 cpu=468.768s] sendF5 start
+[2026-03-16 22:39:40 cpu=468.768s] send(0x40) ok
+[2026-03-16 22:39:40 cpu=468.971s] send(0x00) ok
+[2026-03-16 22:39:40 cpu=468.971s] sendF5 done
+[2026-03-16 22:39:42 cpu=470.947s] send(0x00) ok
+[2026-03-16 22:39:42 cpu=470.949s] send(0x00) ok
+[2026-03-16 22:39:42 cpu=471.010s] send(0x00) ok
+[2026-03-16 22:39:42 cpu=471.072s] send(0x00) ok
+[2026-03-16 22:39:42 cpu=471.135s] send(0x00) ok
+[2026-03-16 22:39:48 cpu=476.919s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:48 cpu=477.154s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:48 cpu=477.154s] sendF5 start
+[2026-03-16 22:39:48 cpu=477.154s] send(0x40) ok
+[2026-03-16 22:39:48 cpu=477.359s] send(0x00) ok
+[2026-03-16 22:39:48 cpu=477.359s] sendF5 done
+[2026-03-16 22:39:50 cpu=479.352s] send(0x00) ok
+[2026-03-16 22:39:50 cpu=479.352s] close
+
+=== session 2026-03-16 22:39:56 cpu=484.947s ===
+[2026-03-16 22:39:56 cpu=484.947s] open COM7
+[2026-03-16 22:39:56 cpu=484.947s] opened OK
+[2026-03-16 22:39:56 cpu=484.947s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:56 cpu=485.181s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:56 cpu=485.682s] send(0x00) ok
+[2026-03-16 22:39:57 cpu=486.477s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:39:57 cpu=486.711s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:39:57 cpu=486.711s] sendF5 start
+[2026-03-16 22:39:57 cpu=486.711s] send(0x40) ok
+[2026-03-16 22:39:58 cpu=486.916s] send(0x00) ok
+[2026-03-16 22:39:58 cpu=486.916s] sendF5 done
+[2026-03-16 22:40:00 cpu=488.907s] send(0x00) ok
+[2026-03-16 22:40:00 cpu=488.909s] send(0x00) ok
+[2026-03-16 22:40:00 cpu=488.968s] send(0x00) ok
+[2026-03-16 22:40:00 cpu=489.031s] send(0x00) ok
+[2026-03-16 22:40:00 cpu=489.093s] send(0x00) ok
+[2026-03-16 22:40:06 cpu=494.867s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:06 cpu=495.100s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:06 cpu=495.100s] sendF5 start
+[2026-03-16 22:40:06 cpu=495.100s] send(0x40) ok
+[2026-03-16 22:40:06 cpu=495.306s] send(0x00) ok
+[2026-03-16 22:40:06 cpu=495.306s] sendF5 done
+[2026-03-16 22:40:08 cpu=497.297s] send(0x00) ok
+[2026-03-16 22:40:08 cpu=497.297s] close
+
+=== session 2026-03-16 22:40:19 cpu=507.893s ===
+[2026-03-16 22:40:19 cpu=507.893s] open COM7
+[2026-03-16 22:40:19 cpu=507.893s] opened OK
+[2026-03-16 22:40:19 cpu=507.893s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:19 cpu=508.127s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:19 cpu=508.638s] send(0x00) ok
+[2026-03-16 22:40:20 cpu=509.461s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:20 cpu=509.695s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:20 cpu=509.695s] sendF5 start
+[2026-03-16 22:40:20 cpu=509.695s] send(0x40) ok
+[2026-03-16 22:40:21 cpu=509.899s] send(0x00) ok
+[2026-03-16 22:40:21 cpu=509.899s] sendF5 done
+[2026-03-16 22:40:23 cpu=511.878s] send(0x00) ok
+[2026-03-16 22:40:23 cpu=511.880s] send(0x00) ok
+[2026-03-16 22:40:23 cpu=511.940s] send(0x00) ok
+[2026-03-16 22:40:23 cpu=512.002s] send(0x00) ok
+[2026-03-16 22:40:23 cpu=512.064s] send(0x00) ok
+[2026-03-16 22:40:29 cpu=517.824s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:29 cpu=518.058s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:29 cpu=518.058s] sendF5 start
+[2026-03-16 22:40:29 cpu=518.058s] send(0x40) ok
+[2026-03-16 22:40:29 cpu=518.264s] send(0x00) ok
+[2026-03-16 22:40:29 cpu=518.264s] sendF5 done
+[2026-03-16 22:40:31 cpu=520.245s] send(0x00) ok
+[2026-03-16 22:40:31 cpu=520.358s] send(0x00) ok
+[2026-03-16 22:40:31 cpu=520.418s] send(0x00) ok
+[2026-03-16 22:40:31 cpu=520.480s] send(0x00) ok
+[2026-03-16 22:40:31 cpu=520.543s] send(0x00) ok
+[2026-03-16 22:40:32 cpu=521.600s] send(0x00) ok
+[2026-03-16 22:40:32 cpu=521.662s] send(0x00) ok
+[2026-03-16 22:40:32 cpu=521.724s] send(0x00) ok
+[2026-03-16 22:40:33 cpu=521.786s] send(0x00) ok
+[2026-03-16 22:40:33 cpu=521.789s] send(0x01) ok
+[2026-03-16 22:40:33 cpu=522.585s] send(0x02) ok
+[2026-03-16 22:40:34 cpu=523.385s] send(0x01) ok
+[2026-03-16 22:40:35 cpu=524.070s] send(0x02) ok
+[2026-03-16 22:40:35 cpu=524.759s] send(0x00) ok
+[2026-03-16 22:40:37 cpu=526.173s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:37 cpu=526.405s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:37 cpu=526.405s] sendF5 start
+[2026-03-16 22:40:37 cpu=526.405s] send(0x40) ok
+[2026-03-16 22:40:37 cpu=526.620s] send(0x00) ok
+[2026-03-16 22:40:37 cpu=526.620s] sendF5 done
+[2026-03-16 22:40:39 cpu=528.352s] send(0x00) ok
+[2026-03-16 22:40:39 cpu=528.352s] close
+
+=== session 2026-03-16 22:40:45 cpu=534.005s ===
+[2026-03-16 22:40:45 cpu=534.005s] open COM7
+[2026-03-16 22:40:45 cpu=534.005s] opened OK
+[2026-03-16 22:40:45 cpu=534.006s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:45 cpu=534.238s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:45 cpu=534.753s] send(0x00) ok
+[2026-03-16 22:40:46 cpu=535.577s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:47 cpu=535.811s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:47 cpu=535.811s] sendF5 start
+[2026-03-16 22:40:47 cpu=535.811s] send(0x40) ok
+[2026-03-16 22:40:47 cpu=536.013s] send(0x00) ok
+[2026-03-16 22:40:47 cpu=536.013s] sendF5 done
+[2026-03-16 22:40:49 cpu=538.014s] send(0x00) ok
+[2026-03-16 22:40:49 cpu=538.015s] send(0x00) ok
+[2026-03-16 22:40:49 cpu=538.075s] send(0x00) ok
+[2026-03-16 22:40:49 cpu=538.136s] send(0x00) ok
+[2026-03-16 22:40:49 cpu=538.199s] send(0x00) ok
+[2026-03-16 22:40:55 cpu=543.986s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:40:55 cpu=544.218s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:40:55 cpu=544.219s] sendF5 start
+[2026-03-16 22:40:55 cpu=544.219s] send(0x40) ok
+[2026-03-16 22:40:55 cpu=544.422s] send(0x00) ok
+[2026-03-16 22:40:55 cpu=544.422s] sendF5 done
+[2026-03-16 22:40:57 cpu=546.421s] send(0x00) ok
+[2026-03-16 22:40:57 cpu=546.421s] close
+
+=== session 2026-03-16 22:41:03 cpu=552.081s ===
+[2026-03-16 22:41:03 cpu=552.081s] open COM7
+[2026-03-16 22:41:03 cpu=552.081s] opened OK
+[2026-03-16 22:41:03 cpu=552.081s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:03 cpu=552.315s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:04 cpu=552.829s] send(0x00) ok
+[2026-03-16 22:41:04 cpu=553.627s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:05 cpu=553.862s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:05 cpu=553.862s] sendF5 start
+[2026-03-16 22:41:05 cpu=553.862s] send(0x40) ok
+[2026-03-16 22:41:05 cpu=554.062s] send(0x00) ok
+[2026-03-16 22:41:05 cpu=554.062s] sendF5 done
+[2026-03-16 22:41:07 cpu=556.044s] send(0x00) ok
+[2026-03-16 22:41:07 cpu=556.046s] send(0x00) ok
+[2026-03-16 22:41:07 cpu=556.106s] send(0x00) ok
+[2026-03-16 22:41:07 cpu=556.169s] send(0x00) ok
+[2026-03-16 22:41:07 cpu=556.231s] send(0x00) ok
+[2026-03-16 22:41:13 cpu=562.023s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:13 cpu=562.258s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:13 cpu=562.258s] sendF5 start
+[2026-03-16 22:41:13 cpu=562.258s] send(0x40) ok
+[2026-03-16 22:41:13 cpu=562.463s] send(0x00) ok
+[2026-03-16 22:41:13 cpu=562.463s] sendF5 done
+[2026-03-16 22:41:15 cpu=564.452s] send(0x00) ok
+[2026-03-16 22:41:15 cpu=564.452s] close
+
+=== session 2026-03-16 22:41:37 cpu=585.800s ===
+[2026-03-16 22:41:37 cpu=585.800s] open COM7
+[2026-03-16 22:41:37 cpu=585.800s] opened OK
+[2026-03-16 22:41:37 cpu=585.800s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:37 cpu=586.032s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:37 cpu=586.547s] send(0x00) ok
+[2026-03-16 22:41:38 cpu=587.345s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:38 cpu=587.576s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:38 cpu=587.576s] sendF5 start
+[2026-03-16 22:41:38 cpu=587.576s] send(0x40) ok
+[2026-03-16 22:41:39 cpu=587.780s] send(0x00) ok
+[2026-03-16 22:41:39 cpu=587.780s] sendF5 done
+[2026-03-16 22:41:41 cpu=589.769s] send(0x00) ok
+[2026-03-16 22:41:41 cpu=589.771s] send(0x00) ok
+[2026-03-16 22:41:41 cpu=589.831s] send(0x00) ok
+[2026-03-16 22:41:41 cpu=589.892s] send(0x00) ok
+[2026-03-16 22:41:41 cpu=589.954s] send(0x00) ok
+[2026-03-16 22:41:46 cpu=595.686s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:47 cpu=595.921s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:47 cpu=595.921s] sendF5 start
+[2026-03-16 22:41:47 cpu=595.921s] send(0x40) ok
+[2026-03-16 22:41:47 cpu=596.123s] send(0x00) ok
+[2026-03-16 22:41:47 cpu=596.123s] sendF5 done
+[2026-03-16 22:41:49 cpu=598.115s] send(0x00) ok
+[2026-03-16 22:41:49 cpu=598.226s] send(0x00) ok
+[2026-03-16 22:41:49 cpu=598.286s] send(0x00) ok
+[2026-03-16 22:41:49 cpu=598.348s] send(0x00) ok
+[2026-03-16 22:41:49 cpu=598.411s] send(0x00) ok
+[2026-03-16 22:41:50 cpu=599.471s] send(0x00) ok
+[2026-03-16 22:41:50 cpu=599.534s] send(0x00) ok
+[2026-03-16 22:41:50 cpu=599.595s] send(0x00) ok
+[2026-03-16 22:41:50 cpu=599.658s] send(0x00) ok
+[2026-03-16 22:41:50 cpu=599.661s] send(0x01) ok
+[2026-03-16 22:41:51 cpu=600.457s] send(0x02) ok
+[2026-03-16 22:41:52 cpu=601.250s] send(0x01) ok
+[2026-03-16 22:41:53 cpu=601.938s] send(0x02) ok
+[2026-03-16 22:41:53 cpu=602.624s] send(0x00) ok
+[2026-03-16 22:41:55 cpu=604.058s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:41:55 cpu=604.294s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:41:55 cpu=604.294s] sendF5 start
+[2026-03-16 22:41:55 cpu=604.294s] send(0x40) ok
+[2026-03-16 22:41:55 cpu=604.498s] send(0x00) ok
+[2026-03-16 22:41:55 cpu=604.498s] sendF5 done
+[2026-03-16 22:41:57 cpu=606.488s] send(0x00) ok
+[2026-03-16 22:41:57 cpu=606.488s] close
+
+=== session 2026-03-16 22:42:03 cpu=612.148s ===
+[2026-03-16 22:42:03 cpu=612.148s] open COM7
+[2026-03-16 22:42:03 cpu=612.149s] opened OK
+[2026-03-16 22:42:03 cpu=612.149s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:42:03 cpu=612.381s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:42:04 cpu=612.897s] send(0x00) ok
+[2026-03-16 22:42:04 cpu=613.710s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:42:05 cpu=613.944s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:42:05 cpu=613.944s] sendF5 start
+[2026-03-16 22:42:05 cpu=613.944s] send(0x40) ok
+[2026-03-16 22:42:05 cpu=614.145s] send(0x00) ok
+[2026-03-16 22:42:05 cpu=614.145s] sendF5 done
+[2026-03-16 22:42:07 cpu=616.139s] send(0x00) ok
+[2026-03-16 22:42:07 cpu=616.140s] send(0x00) ok
+[2026-03-16 22:42:07 cpu=616.200s] send(0x00) ok
+[2026-03-16 22:42:07 cpu=616.262s] send(0x00) ok
+[2026-03-16 22:42:07 cpu=616.325s] send(0x00) ok
+[2026-03-16 22:42:13 cpu=622.097s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:42:13 cpu=622.331s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:42:13 cpu=622.331s] sendF5 start
+[2026-03-16 22:42:13 cpu=622.331s] send(0x40) ok
+[2026-03-16 22:42:13 cpu=622.536s] send(0x00) ok
+[2026-03-16 22:42:13 cpu=622.536s] sendF5 done
+[2026-03-16 22:42:15 cpu=624.514s] send(0x00) ok
+[2026-03-16 22:42:15 cpu=624.514s] close
+
+=== session 2026-03-16 22:42:21 cpu=630.124s ===
+[2026-03-16 22:42:21 cpu=630.124s] open COM7
+[2026-03-16 22:42:21 cpu=630.124s] opened OK
+[2026-03-16 22:42:21 cpu=630.124s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:42:21 cpu=630.355s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:42:22 cpu=630.869s] send(0x00) ok
+[2026-03-16 22:42:22 cpu=631.678s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:42:23 cpu=631.912s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:42:23 cpu=631.912s] sendF5 start
+[2026-03-16 22:42:23 cpu=631.912s] send(0x40) ok
+[2026-03-16 22:42:23 cpu=632.117s] send(0x00) ok
+[2026-03-16 22:42:23 cpu=632.117s] sendF5 done
+[2026-03-16 22:42:25 cpu=634.106s] send(0x00) ok
+[2026-03-16 22:42:25 cpu=634.108s] send(0x00) ok
+[2026-03-16 22:42:25 cpu=634.169s] send(0x00) ok
+[2026-03-16 22:42:25 cpu=634.232s] send(0x00) ok
+[2026-03-16 22:42:25 cpu=634.293s] send(0x00) ok
+[2026-03-16 22:42:31 cpu=640.068s] isHidAlive: begin COM7 fg=7538896 game=7538896 focused=true
+[2026-03-16 22:42:31 cpu=640.301s] isHidAlive[1/3]: L=0x8000 R=0x0 U=0x0 D=0x0 alive=true
+[2026-03-16 22:42:31 cpu=640.301s] sendF5 start
+[2026-03-16 22:42:31 cpu=640.301s] send(0x40) ok
+[2026-03-16 22:42:31 cpu=640.504s] send(0x00) ok
+[2026-03-16 22:42:31 cpu=640.504s] sendF5 done
+[2026-03-16 22:42:33 cpu=642.495s] send(0x00) ok
+[2026-03-16 22:42:33 cpu=642.495s] close
+
+=== session 2026-03-16 23:04:30 cpu=1958.916s ===
+[2026-03-16 23:04:30 cpu=1958.916s] open COM7
+[2026-03-16 23:04:30 cpu=1958.916s] opened OK
+[2026-03-16 23:04:30 cpu=1959.024s] sendF5 start
+[2026-03-16 23:04:30 cpu=1959.025s] send(0x40) ok
+[2026-03-16 23:04:30 cpu=1959.227s] send(0x00) ok
+[2026-03-16 23:04:30 cpu=1959.228s] sendF5 done
+[2026-03-16 23:04:32 cpu=1960.805s] send(0x00) ok
+[2026-03-16 23:04:32 cpu=1960.805s] close
+
+=== session 2026-03-16 23:04:38 cpu=1967.684s ===
+[2026-03-16 23:04:38 cpu=1967.684s] open COM7
+[2026-03-16 23:04:38 cpu=1967.684s] opened OK
+[2026-03-16 23:04:39 cpu=1967.804s] sendF5 start
+[2026-03-16 23:04:39 cpu=1967.804s] send(0x40) ok
+[2026-03-16 23:04:39 cpu=1968.007s] send(0x00) ok
+[2026-03-16 23:04:39 cpu=1968.007s] sendF5 done
+[2026-03-16 23:04:40 cpu=1969.577s] send(0x00) ok
+[2026-03-16 23:04:40 cpu=1969.578s] close
+
+=== session 2026-03-16 23:05:37 cpu=2026.291s ===
+[2026-03-16 23:05:37 cpu=2026.291s] open COM7
+[2026-03-16 23:05:37 cpu=2026.291s] opened OK
+[2026-03-16 23:05:37 cpu=2026.397s] sendF5 start
+[2026-03-16 23:05:37 cpu=2026.397s] send(0x40) ok
+[2026-03-16 23:05:37 cpu=2026.604s] send(0x00) ok
+[2026-03-16 23:05:37 cpu=2026.604s] sendF5 done
+[2026-03-16 23:05:39 cpu=2028.169s] send(0x00) ok
+[2026-03-16 23:05:39 cpu=2028.169s] close
+
+=== session 2026-03-16 23:06:05 cpu=2054.711s ===
+[2026-03-16 23:06:05 cpu=2054.711s] open COM7
+[2026-03-16 23:06:05 cpu=2054.711s] opened OK
+[2026-03-16 23:06:06 cpu=2054.818s] sendF5 start
+[2026-03-16 23:06:06 cpu=2054.818s] send(0x40) ok
+[2026-03-16 23:06:06 cpu=2055.022s] send(0x00) ok
+[2026-03-16 23:06:06 cpu=2055.022s] sendF5 done
+[2026-03-16 23:06:07 cpu=2056.594s] send(0x00) ok
+[2026-03-16 23:06:07 cpu=2056.594s] close
+
+=== session 2026-03-16 23:06:27 cpu=2075.839s ===
+[2026-03-16 23:06:27 cpu=2075.839s] open COM7
+[2026-03-16 23:06:27 cpu=2075.839s] opened OK
+[2026-03-16 23:06:31 cpu=2080.047s] sendF5 start
+[2026-03-16 23:06:31 cpu=2080.047s] send(0x40) ok
+[2026-03-16 23:06:31 cpu=2080.251s] send(0x00) ok
+[2026-03-16 23:06:31 cpu=2080.251s] sendF5 done
+[2026-03-16 23:06:33 cpu=2081.826s] send(0x00) ok
+[2026-03-16 23:06:33 cpu=2081.826s] close
+
+=== session 2026-03-16 23:06:38 cpu=2087.579s ===
+[2026-03-16 23:06:38 cpu=2087.579s] open COM7
+[2026-03-16 23:06:38 cpu=2087.579s] opened OK
+[2026-03-16 23:06:38 cpu=2087.685s] sendF5 start
+[2026-03-16 23:06:38 cpu=2087.685s] send(0x40) ok
+[2026-03-16 23:06:39 cpu=2087.887s] send(0x00) ok
+[2026-03-16 23:06:39 cpu=2087.887s] sendF5 done
+[2026-03-16 23:06:40 cpu=2089.457s] send(0x00) ok
+[2026-03-16 23:06:40 cpu=2089.457s] close
+
+=== session 2026-03-16 23:07:08 cpu=2117.712s ===
+[2026-03-16 23:07:08 cpu=2117.712s] open COM7
+[2026-03-16 23:07:08 cpu=2117.712s] opened OK
+[2026-03-16 23:07:13 cpu=2121.921s] sendF5 start
+[2026-03-16 23:07:13 cpu=2121.921s] send(0x40) ok
+[2026-03-16 23:07:13 cpu=2122.126s] send(0x00) ok
+[2026-03-16 23:07:13 cpu=2122.126s] sendF5 done
+[2026-03-16 23:07:14 cpu=2123.683s] send(0x00) ok
+[2026-03-16 23:07:14 cpu=2123.683s] close
+
+=== session 2026-03-16 23:07:16 cpu=2125.208s ===
+[2026-03-16 23:07:16 cpu=2125.208s] open COM7
+[2026-03-16 23:07:16 cpu=2125.208s] opened OK
+[2026-03-16 23:07:20 cpu=2129.391s] sendF5 start
+[2026-03-16 23:07:20 cpu=2129.391s] send(0x40) ok
+[2026-03-16 23:07:20 cpu=2129.593s] send(0x00) ok
+[2026-03-16 23:07:20 cpu=2129.594s] sendF5 done
+[2026-03-16 23:07:22 cpu=2131.172s] send(0x00) ok
+[2026-03-16 23:07:22 cpu=2131.172s] close
+
+=== session 2026-03-16 23:07:24 cpu=2132.948s ===
+[2026-03-16 23:07:24 cpu=2132.948s] open COM7
+[2026-03-16 23:07:24 cpu=2132.948s] opened OK
+[2026-03-16 23:07:24 cpu=2133.053s] sendF5 start
+[2026-03-16 23:07:24 cpu=2133.054s] send(0x40) ok
+[2026-03-16 23:07:24 cpu=2133.258s] send(0x00) ok
+[2026-03-16 23:07:24 cpu=2133.258s] sendF5 done
+[2026-03-16 23:07:26 cpu=2134.834s] send(0x00) ok
+[2026-03-16 23:07:26 cpu=2134.834s] close
+
+=== session 2026-03-16 23:16:30 cpu=2678.891s ===
+[2026-03-16 23:16:30 cpu=2678.891s] open COM7
+[2026-03-16 23:16:30 cpu=2678.891s] opened OK
+[2026-03-16 23:16:30 cpu=2678.997s] sendF5 start
+[2026-03-16 23:16:30 cpu=2678.997s] send(0x40) ok
+[2026-03-16 23:16:30 cpu=2679.202s] send(0x00) ok
+[2026-03-16 23:16:30 cpu=2679.202s] sendF5 done
+[2026-03-16 23:16:32 cpu=2680.777s] send(0x00) ok
+[2026-03-16 23:16:32 cpu=2680.777s] close
+
+=== session 2026-03-16 23:16:57 cpu=2706.672s ===
+[2026-03-16 23:16:57 cpu=2706.672s] open COM7
+[2026-03-16 23:16:57 cpu=2706.672s] opened OK
+[2026-03-16 23:16:58 cpu=2706.777s] sendF5 start
+[2026-03-16 23:16:58 cpu=2706.777s] send(0x40) ok
+[2026-03-16 23:16:58 cpu=2706.983s] send(0x00) ok
+[2026-03-16 23:16:58 cpu=2706.983s] sendF5 done
+[2026-03-16 23:16:59 cpu=2708.555s] send(0x00) ok
+[2026-03-16 23:16:59 cpu=2708.555s] close
+
+=== session 2026-03-16 23:17:25 cpu=2734.039s ===
+[2026-03-16 23:17:25 cpu=2734.039s] open COM7
+[2026-03-16 23:17:25 cpu=2734.039s] opened OK
+[2026-03-16 23:17:25 cpu=2734.146s] sendF5 start
+[2026-03-16 23:17:25 cpu=2734.146s] send(0x40) ok
+[2026-03-16 23:17:25 cpu=2734.350s] send(0x00) ok
+[2026-03-16 23:17:25 cpu=2734.350s] sendF5 done
+[2026-03-16 23:17:27 cpu=2735.924s] send(0x00) ok
+[2026-03-16 23:17:27 cpu=2735.924s] close
+
+=== session 2026-03-16 23:19:17 cpu=2846.413s ===
+[2026-03-16 23:19:17 cpu=2846.413s] open COM7
+[2026-03-16 23:19:17 cpu=2846.414s] opened OK
+[2026-03-16 23:19:17 cpu=2846.521s] sendF5 start
+[2026-03-16 23:19:17 cpu=2846.522s] send(0x40) ok
+[2026-03-16 23:19:17 cpu=2846.727s] send(0x00) ok
+[2026-03-16 23:19:17 cpu=2846.727s] sendF5 done
+[2026-03-16 23:19:19 cpu=2848.294s] send(0x00) ok
+[2026-03-16 23:19:19 cpu=2848.295s] close
+
+=== session 2026-03-16 23:19:43 cpu=2872.679s ===
+[2026-03-16 23:19:43 cpu=2872.679s] open COM7
+[2026-03-16 23:19:43 cpu=2872.679s] opened OK
+[2026-03-16 23:19:44 cpu=2872.787s] sendF5 start
+[2026-03-16 23:19:44 cpu=2872.787s] send(0x40) ok
+[2026-03-16 23:19:44 cpu=2872.990s] send(0x00) ok
+[2026-03-16 23:19:44 cpu=2872.990s] sendF5 done
+[2026-03-16 23:19:45 cpu=2874.557s] send(0x00) ok
+[2026-03-16 23:19:45 cpu=2874.557s] close
+
+=== session 2026-03-16 23:20:29 cpu=2917.988s ===
+[2026-03-16 23:20:29 cpu=2917.988s] open COM7
+[2026-03-16 23:20:29 cpu=2917.988s] opened OK
+[2026-03-16 23:20:29 cpu=2918.096s] sendF5 start
+[2026-03-16 23:20:29 cpu=2918.096s] send(0x40) ok
+[2026-03-16 23:20:29 cpu=2918.299s] send(0x00) ok
+[2026-03-16 23:20:29 cpu=2918.299s] sendF5 done
+[2026-03-16 23:20:31 cpu=2919.884s] send(0x00) ok
+[2026-03-16 23:20:31 cpu=2919.885s] close
