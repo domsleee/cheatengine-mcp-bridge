@@ -1884,7 +1884,15 @@ if rebuildSource ~= 0 and recCount > 1 then
   end
 end
 
-if (not cachedRec) and recCount > 0 and (rawget(_G, "FT_SAVE_REC_CACHE") ~= false) and STEER_ENABLED and ((readInteger(tasAddr + 0x64) or 0) > 0) then
+local _hasRecData = (readInteger(tasAddr + 0x64) or 0) > 0
+if not _hasRecData and recCount > 0 then
+  -- Check input log for any non-zero mask bytes (steering happened even if event log is empty)
+  for _ci = 0, math.min(recCount - 1, 999) do
+    local _cb = readBytes(inputLog + _ci, 1, true)
+    if _cb and _cb[1] and (_cb[1] & 0x03) ~= 0 then _hasRecData = true; break end
+  end
+end
+if (not cachedRec) and recCount > 0 and (rawget(_G, "FT_SAVE_REC_CACHE") ~= false) and STEER_ENABLED and _hasRecData then
   local okCache, errCache = saveRecCache(recCount, recStartFrame, recFirstMove, recFirstInputMove)
   if okCache then
     results[#results+1] = string.format("REC_CACHE: saved path=%s count=%d", REC_CACHE_PATH, recCount)
@@ -1893,7 +1901,7 @@ if (not cachedRec) and recCount > 0 and (rawget(_G, "FT_SAVE_REC_CACHE") ~= fals
   end
   log(results[#results])
 elseif (not cachedRec) and recCount > 0 and (rawget(_G, "FT_SAVE_REC_CACHE") ~= false) then
-  results[#results+1] = "REC_CACHE: skip save (requires steering-enabled run with recorded events)"
+  results[#results+1] = "REC_CACHE: skip save (no steering data found in input log or event log)"
   log(results[#results])
 end
 
