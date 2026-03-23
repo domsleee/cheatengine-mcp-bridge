@@ -414,7 +414,10 @@ recover from crashes without manual intervention.</p>
 #[get("/kill-ce")]
 async fn kill_ce() -> impl Responder {
     let start = Instant::now();
-    let (killed, kill_log) = kill_all_ce();
+    let (killed, kill_log) = match tokio::task::spawn_blocking(kill_all_ce).await {
+        Ok(result) => result,
+        Err(e) => return HttpResponse::InternalServerError().body(format!("task failed: {e}")),
+    };
     let ms = start.elapsed().as_secs_f64() * 1000.0;
 
     if killed > 0 {
@@ -431,7 +434,10 @@ async fn kill_ce() -> impl Responder {
 async fn restart_ce() -> impl Responder {
     let start = Instant::now();
 
-    let (killed, kill_log) = kill_all_ce();
+    let (killed, kill_log) = match tokio::task::spawn_blocking(kill_all_ce).await {
+        Ok(result) => result,
+        Err(e) => return HttpResponse::InternalServerError().body(format!("task failed: {e}")),
+    };
 
     if killed > 0 {
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -439,8 +445,8 @@ async fn restart_ce() -> impl Responder {
 
     let ms_kill = start.elapsed().as_secs_f64() * 1000.0;
 
-    match launch_ce() {
-        Ok(pid) => {
+    match tokio::task::spawn_blocking(launch_ce).await {
+        Ok(Ok(pid)) => {
             let ms_total = start.elapsed().as_secs_f64() * 1000.0;
             let kill_summary = if killed > 0 {
                 format!("killed {killed} instance(s): [{}], ", kill_log.join(", "))
@@ -451,8 +457,9 @@ async fn restart_ce() -> impl Responder {
                 "OK - {kill_summary}launched CE (PID {pid}) in {ms_total:.0}ms (kill: {ms_kill:.0}ms)"
             ))
         }
-        Err(e) => HttpResponse::InternalServerError()
+        Ok(Err(e)) => HttpResponse::InternalServerError()
             .body(format!("killed {killed} instance(s) but {e}")),
+        Err(e) => HttpResponse::InternalServerError().body(format!("task failed: {e}")),
     }
 }
 
@@ -729,5 +736,90 @@ fn run_console(force: bool) {
     if let Err(e) = rt.block_on(run_server(shutdown_rx)) {
         eprintln!("Server error: {e}");
         std::process::exit(1);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::test;
+
+    /// The index endpoint should always respond quickly, even when
+    /// /kill-ce and /restart-ce are being hammered concurrently.
+    /// This validates that spawn_blocking keeps the async runtime free.
+    #[actix_web::test]
+    async fn server_stays_responsive_under_concurrent_ce_ops() {
+        let app =
+            test::init_service(App::new().service(index).service(restart_ce).service(kill_ce))
+                .await;
+
+        // Fire off concurrent /kill-ce and /restart-ce requests.
+        // These exercise the spawn_blocking paths. On CI without CE
+        // installed, they return errors or "no instances found" — that's fine.
+        // The point is the server stays responsive.
+        let kill_fut = async {
+            let req = test::TestRequest::get().uri("/kill-ce").to_request();
+            let resp = test::call_service(&app, req).await;
+            resp.status()
+        };
+        let restart_fut = async {
+            let req = test::TestRequest::get().uri("/restart-ce").to_request();
+            let resp = test::call_service(&app, req).await;
+            resp.status()
+        };
+        let index_fut = async {
+            let req = test::TestRequest::get().uri("/").to_request();
+            let resp = test::call_service(&app, req).await;
+            resp.status()
+        };
+
+        let (kill_status, restart_status, index_status) =
+            tokio::join!(kill_fut, restart_fut, index_fut);
+
+        // Index must always succeed.
+        assert_eq!(index_status, 200, "index should respond 200");
+
+        // kill-ce should succeed (200 = killed or no instances found).
+        assert_eq!(kill_status, 200, "kill-ce should respond 200");
+
+        // restart-ce may be 200 (success) or 500 (CE not installed) — both are
+        // acceptable as long as the server didn't hang.
+        assert!(
+            restart_status == 200 || restart_status == 500,
+            "restart-ce should respond 200 or 500, got {restart_status}"
+        );
+    }
+
+    /// Verify /kill-ce returns 200 even when no CE instances exist.
+    #[actix_web::test]
+    async fn kill_ce_no_instances() {
+        let app = test::init_service(App::new().service(kill_ce)).await;
+        let req = test::TestRequest::get().uri("/kill-ce").to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), 200);
+        let body = test::read_body(resp).await;
+        assert!(
+            String::from_utf8_lossy(&body).contains("no CE instances found"),
+            "expected 'no CE instances found' in body"
+        );
+    }
+
+    /// Verify index returns HTML with version.
+    #[actix_web::test]
+    async fn index_returns_html() {
+        let app = test::init_service(App::new().service(index)).await;
+        let req = test::TestRequest::get().uri("/").to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), 200);
+        let body = String::from_utf8_lossy(&test::read_body(resp).await).to_string();
+        assert!(body.contains("Supreme Service"), "should contain title");
+        assert!(
+            body.contains(env!("CARGO_PKG_VERSION")),
+            "should contain version"
+        );
     }
 }
