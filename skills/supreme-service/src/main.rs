@@ -9,9 +9,13 @@ use windows::Win32::Security::{
     DuplicateTokenEx, SecurityIdentification, SetTokenInformation, TOKEN_ALL_ACCESS, TokenPrimary,
     TokenSessionId,
 };
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows::Win32::System::Threading::{
-    CreateProcessAsUserW, CREATE_NEW_CONSOLE, PROCESS_INFORMATION, STARTUPINFOW,
+    CreateProcessAsUserW, OpenProcess, TerminateProcess, CREATE_NEW_CONSOLE,
+    PROCESS_INFORMATION, PROCESS_TERMINATE, STARTUPINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWMINNOACTIVE;
 use windows_service::service::{
@@ -68,72 +72,130 @@ fn require_admin(context: &str) {
     }
 }
 
-fn existing_instance_pid() -> Option<u32> {
-    let Ok(result) = Command::new("netstat").args(["-ano"]).output() else {
-        return None;
-    };
+/// Get the PID of a process listening on a given TCP port using GetExtendedTcpTable.
+fn pid_listening_on_port(port: u16) -> Option<u32> {
+    use windows::Win32::NetworkManagement::IpHelper::GetExtendedTcpTable;
+    use windows::Win32::Networking::WinSock::AF_INET;
 
-    let stdout = String::from_utf8_lossy(&result.stdout);
-    for line in stdout.lines() {
-        if !line.contains(":6680") || !line.contains("LISTENING") {
-            continue;
+    unsafe {
+        let mut size = 0u32;
+        // First call to get required buffer size.
+        let _ = GetExtendedTcpTable(
+            None,
+            &mut size,
+            false,
+            AF_INET.0 as u32,
+            windows::Win32::NetworkManagement::IpHelper::TCP_TABLE_OWNER_PID_LISTENER,
+            0,
+        );
+        if size == 0 {
+            return None;
         }
-        let Some(pid) = line
-            .split_whitespace()
-            .last()
-            .and_then(|s| s.parse::<u32>().ok())
-        else {
-            continue;
-        };
-        let Ok(tl) = Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-            .output()
-        else {
-            continue;
-        };
 
-        let tl_out = String::from_utf8_lossy(&tl.stdout);
-        if tl_out.contains("supreme_service") || tl_out.contains("supreme-service") {
-            return Some(pid);
+        let mut buf = vec![0u8; size as usize];
+        let ret = GetExtendedTcpTable(
+            Some(buf.as_mut_ptr() as *mut _),
+            &mut size,
+            false,
+            AF_INET.0 as u32,
+            windows::Win32::NetworkManagement::IpHelper::TCP_TABLE_OWNER_PID_LISTENER,
+            0,
+        );
+        if ret != 0 {
+            return None;
+        }
+
+        // The buffer starts with a DWORD count, then an array of MIB_TCPROW_OWNER_PID.
+        let count = *(buf.as_ptr() as *const u32);
+        #[repr(C)]
+        struct TcpRowOwnerPid {
+            state: u32,
+            local_addr: u32,
+            local_port: u32,
+            remote_addr: u32,
+            remote_port: u32,
+            pid: u32,
+        }
+        let rows = std::slice::from_raw_parts(
+            buf.as_ptr().add(4) as *const TcpRowOwnerPid,
+            count as usize,
+        );
+        for row in rows {
+            // local_port is in network byte order (big-endian) in the low 16 bits.
+            let row_port = ((row.local_port & 0xFF) << 8 | (row.local_port >> 8) & 0xFF) as u16;
+            if row_port == port {
+                return Some(row.pid);
+            }
         }
     }
     None
 }
 
+/// Get the executable name for a given PID using CreateToolhelp32Snapshot.
+fn process_name_by_pid(pid: u32) -> Option<String> {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snap, &mut entry).is_ok() {
+            loop {
+                if entry.th32ProcessID == pid {
+                    let name = String::from_utf16_lossy(
+                        &entry.szExeFile[..entry
+                            .szExeFile
+                            .iter()
+                            .position(|&c| c == 0)
+                            .unwrap_or(entry.szExeFile.len())],
+                    );
+                    let _ = CloseHandle(snap);
+                    return Some(name);
+                }
+                if Process32NextW(snap, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+    None
+}
+
+/// Terminate a process by PID.
+fn terminate_process(pid: u32) -> bool {
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
+            return false;
+        };
+        let result = TerminateProcess(handle, 1).is_ok();
+        let _ = CloseHandle(handle);
+        result
+    }
+}
+
+fn existing_instance_pid() -> Option<u32> {
+    let pid = pid_listening_on_port(6680)?;
+    let name = process_name_by_pid(pid)?;
+    if name.contains("supreme_service") || name.contains("supreme-service") {
+        Some(pid)
+    } else {
+        None
+    }
+}
+
 fn kill_existing_instances() {
-    let Ok(result) = Command::new("netstat").args(["-ano"]).output() else {
+    let Some(pid) = pid_listening_on_port(6680) else {
         return;
     };
-
-    let stdout = String::from_utf8_lossy(&result.stdout);
-    for line in stdout.lines() {
-        if !line.contains(":6680") || !line.contains("LISTENING") {
-            continue;
-        }
-        let Some(pid) = line
-            .split_whitespace()
-            .last()
-            .and_then(|s| s.parse::<u32>().ok())
-        else {
-            continue;
-        };
-        let Ok(tl) = Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-            .output()
-        else {
-            continue;
-        };
-
-        let tl_out = String::from_utf8_lossy(&tl.stdout);
-        if !tl_out.contains("supreme_service") && !tl_out.contains("supreme-service") {
-            continue;
-        }
-
-        println!("Found existing instance (PID {pid}), killing...");
-        let _ = Command::new("taskkill")
-            .args(["/F", "/PID", &pid.to_string()])
-            .output();
+    let Some(name) = process_name_by_pid(pid) else {
+        return;
+    };
+    if !name.contains("supreme_service") && !name.contains("supreme-service") {
+        return;
     }
+    println!("Found existing instance (PID {pid}), killing...");
+    terminate_process(pid);
 }
 
 fn installed_exe_path() -> PathBuf {
@@ -159,37 +221,46 @@ fn kill_all_ce() -> (u32, Vec<String>) {
     let mut killed = 0u32;
     let mut log = Vec::new();
 
-    let names = [
+    let targets: &[&str] = &[
         "cheatengine-x86_64.exe",
         "cheatengine-i386.exe",
         "Cheat Engine.exe",
     ];
-    for name in &names {
-        let Ok(result) = Command::new("tasklist")
-            .args(["/FI", &format!("IMAGENAME eq {name}"), "/FO", "CSV", "/NH"])
-            .output()
-        else {
-            continue;
-        };
 
-        let stdout = String::from_utf8_lossy(&result.stdout);
-        for line in stdout.lines() {
-            let fields: Vec<&str> = line.split(',').collect();
-            if fields.len() < 2 {
-                continue;
-            }
-            let Ok(pid) = fields[1].trim_matches('"').trim().parse::<u32>() else {
-                continue;
-            };
-            if let Ok(kr) = Command::new("taskkill")
-                .args(["/F", "/PID", &pid.to_string()])
-                .output()
-                && kr.status.success()
-            {
-                log.push(format!("killed {name} (PID {pid})"));
-                killed += 1;
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return (killed, log);
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snap, &mut entry).is_ok() {
+            loop {
+                let name = String::from_utf16_lossy(
+                    &entry.szExeFile[..entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.szExeFile.len())],
+                );
+                let name_lower = name.to_lowercase();
+                for &target in targets {
+                    if name_lower == target.to_lowercase() {
+                        let pid = entry.th32ProcessID;
+                        if terminate_process(pid) {
+                            log.push(format!("killed {name} (PID {pid})"));
+                            killed += 1;
+                        }
+                        break;
+                    }
+                }
+                if Process32NextW(snap, &mut entry).is_err() {
+                    break;
+                }
             }
         }
+        let _ = CloseHandle(snap);
     }
 
     (killed, log)
