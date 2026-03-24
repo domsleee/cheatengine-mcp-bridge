@@ -21,7 +21,7 @@ Previous approaches that only wrote the DirectInput buffer during playback achie
 | `force_direct` | 2 | PLAY calls BB3B10 directly on input transitions |
 | `input_source` | 0 | Cave 2 samples DI buffer directly (not self-captured events) |
 | `self_capture` | false | Disables internal event capture; enables arm-wait gate |
-| `use_rec_msg_args` | 1 | Replay uses recorded handler arguments |
+| `use_rec_msg_args` | 1 | Set by harness defaults but **no-op for mode 6** (only affects WM/event replay branches) |
 
 ### Input Device
 
@@ -34,19 +34,20 @@ This is essential: Cheat Engine's `keyDown`/`keyUp` injects synthetic messages t
 Five assembly caves are injected into the running game via Cheat Engine auto-assembler:
 
 **Cave 1C** — Hooks `HMG_Cetsup_Win32.dll+3940/+3980` (the key handler dispatch sites).
-- During REC (mode=1): passes through. External keyboard events flow naturally to BB3B10 via `+1830 → +3940 → BB3B10`.
 - During PLAY (mode=2): blocks external handler calls. Only Cave 2's direct BB3B10 calls are allowed.
 - This prevents double-firing: without blocking, both the real message pump and Cave 2 would call BB3B10.
 
 **Cave 2** — Hooks `Supreme::Cycle` (the per-frame game update at `SG+0x13FE40`).
 - During REC: reads the DirectInput buffer at `[SG+1D5450]+530+30` (256 bytes indexed by game key codes). Records a 6-bit mask per frame: bit0=LEFT, bit1=RIGHT, bit2=UP, bit3=DOWN, bit4=JUMP, bit5=SHIFT. Also records player coordinates.
-- During PLAY (`force_direct=2`): reads the recorded mask for the current frame. Writes the DirectInput buffer bytes. Sets action_state flags (`[SG+1D5450]+C4/C8/CC/D0`). On mask transitions (key press or release), calls BB3B10 directly: `BB3B10(keyboard+0x18, keyIndex, pressed, 0, 0x588)`.
+- During PLAY (`force_direct=2`): reads the recorded mask for the current frame. Writes the DirectInput buffer bytes. Sets byte flags on the keyboard/input object (`+455/+456/+457/+458` for arrows, `+440/+441` for Shift/Jump). On mask transitions (key press or release), calls BB3B10 directly: `BB3B10(keyboard+0x18, keyIndex, pressed, 0, 0x588)`.
 
 **Cave 3** — Hooks `Handle_OS_Messages`. Pre-pump/post-pump diagnostics.
 
 **Cave 5** — Fixed tick count override (optional, not required for zero drift).
 
-**Cave 1D** — BB3B10 observer gate. Ensures BB3B10 fires at the correct timing during both REC and PLAY.
+**Cave 1D** — BB3B10 observer gate at `+3B10`.
+- During REC (mode 6): **blocks** the natural `+1830 → +3940 → BB3B10` chain. Cave 2 re-issues BB3B10 on input transitions with `cave2_injecting=1`, which Cave 1D passes through. This ensures BB3B10 fires from Cave 2 in both REC and PLAY, achieving timing symmetry.
+- During PLAY: Cave 1C already blocks the dispatch sites; Cave 1D provides a second gate at BB3B10 itself.
 
 ### Key Addresses
 
@@ -54,7 +55,8 @@ Five assembly caves are injected into the running game via Cheat Engine auto-ass
 |---------|-------------|
 | `[SG+1D5450]+530` | Keyboard object base |
 | `[SG+1D5450]+530+30` | DirectInput buffer (256 bytes, indexed by game key code) |
-| `[SG+1D5450]+C4/C8/CC/D0` | Action state: LEFT/UP/RIGHT/DOWN |
+| `keyboard+455/456/457/458` | Byte input flags: LEFT/RIGHT/UP/DOWN (mode 6) |
+| `keyboard+440/441` | Byte input flags: Shift/Jump (mode 6) |
 | `BB3B10` | Observer notification function |
 | `[SG+0x9AD8]` | VK → keyIndex lookup table (4 bytes/entry) |
 
@@ -83,14 +85,14 @@ Each game frame executes in this order:
 
 1. Game is focused. Pico HID sends a real USB keystroke.
 2. Windows delivers it through the normal input pipeline → DirectInput updates the buffer.
-3. The message also flows through `+1830 → +3940 → BB3B10` (Cave 1C passes through during REC).
-4. Cave 2 fires during `Supreme::Cycle`. It reads the DI buffer and records the 6-bit mask + player XYZ coordinates for this frame.
+3. The message would normally flow through `+1830 → +3940 → BB3B10`, but Cave 1D blocks this natural chain during REC mode 6.
+4. Cave 2 fires during `Supreme::Cycle`. It reads the DI buffer and records the 6-bit mask + player XYZ coordinates for this frame. On input transitions, Cave 2 calls BB3B10 directly (with `cave2_injecting=1`), mirroring the PLAY path for timing symmetry.
 
 ### Playback Flow
 
 1. Cave 2 fires during `Supreme::Cycle`. It reads the recorded mask for frame N.
 2. Cave 2 writes the DI buffer bytes to match the recorded state.
-3. Cave 2 sets the action_state flags.
+3. Cave 2 sets the byte input flags on the keyboard object.
 4. Cave 2 compares the current mask with the previous frame's mask. For each bit that changed:
    - If a key was pressed: calls `BB3B10(keyboard+0x18, keyIndex, 1, 0, 0x588)`
    - If a key was released: calls `BB3B10(keyboard+0x18, keyIndex, 0, 0, 0x588)`
@@ -104,9 +106,9 @@ When `self_capture=false`, an arm-wait synchronization gate ensures that PLAY st
 
 Three conditions must hold for zero drift:
 
-1. **Input path parity**: REC and PLAY must drive the same game subsystems. Cave 2 writes the DI buffer, sets action_state, and calls BB3B10 — the same three subsystems that receive input during REC.
+1. **Input path parity**: REC and PLAY must drive the same game subsystems. In both modes, Cave 2 writes the DI buffer, sets byte input flags on the keyboard object, and calls BB3B10 on transitions — driving the same three subsystems at the same point in the frame.
 
-2. **Timing parity**: Both REC and PLAY process input at the same point in the frame sequence (inside `Supreme::Cycle`, via Cave 2). During REC, the external BB3B10 calls from `+3940/+3980` happen before Cave 2 (during `Handle_OS_Messages`), but Cave 1C passes them through so they fire naturally. During PLAY, Cave 2 calls BB3B10 directly and Cave 1C blocks external calls, ensuring the same number of BB3B10 calls per transition.
+2. **Timing parity**: Both REC and PLAY issue BB3B10 calls from the same point in the frame sequence — inside `Supreme::Cycle`, via Cave 2. During REC, Cave 1D blocks the natural `+3940 → BB3B10` chain so that BB3B10 only fires from Cave 2's explicit calls on input transitions. During PLAY, Cave 1C blocks external dispatch and Cave 2 calls BB3B10 directly. The result: BB3B10 fires from Cave 2 in both modes, at the same timing, with the same number of calls per transition.
 
 3. **Frame alignment**: The arm-wait gate ensures PLAY starts at the exact same frame offset as REC. Since the game's tick computation is deterministic at a given framerate, and `force_fixed_tick=0` works because the game naturally produces consistent tick counts, the physics timeline aligns perfectly.
 

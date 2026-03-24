@@ -185,6 +185,24 @@
 //   +0x64C DWORD diag_bb3b10_blocks (Cave 1D: BB3B10 blocked during REC mode 6)
 //   +0x650 DWORD cave5_last_esi (Cave 5: last computed tick count, for Cave 2 to record)
 //   +0x654 DWORD tick_override_next (Cave 2 PLAY: tick count for next render frame; Cave 5 consumes)
+//
+//   --- Segment fields (Milestone 4: segment-based TAS workflow) ---
+//   +0x700 DWORD segment_index          (current segment number, 0-based)
+//   +0x704 DWORD segment_start_frame    (frame offset where current segment begins)
+//   +0x708 DWORD continue_from_frame    (command: continue recording from this frame; 0=disabled)
+//   +0x70C DWORD segment_count          (total segments in current run)
+//   +0x710 DWORD snapshot_size          (size in bytes of last captured boundary snapshot)
+//   +0x714 DWORD snapshot_flags         (bitmask: bit0=player, bit1=physics, bit2=fpu, bit3=rand_seed)
+//   +0x718 DWORD snapshot_buffer_ptr    (pointer to external snapshot allocation; 0=none)
+//   +0x71C DWORD snapshot_buffer_capacity (total bytes allocated for snapshot buffer)
+//   +0x720 segment_boundaries[32]       (array of 32 boundary entries, 8 bytes each = 256 bytes)
+//        each entry:
+//          +0x00 DWORD frame            (absolute frame number of segment boundary)
+//          +0x04 DWORD input_log_offset (byte offset into tasInputLog where segment starts)
+//        entries 0..segment_count-1 are valid; rest zeroed
+//        total: +0x720 .. +0x81F (256 bytes)
+//   --- end segment fields ---
+//
 //   +0xA000 rec_event_log (16 bytes/event:
 //        +0x00 u16 offset
 //        +0x02 u16 dispatchSeq
@@ -6899,7 +6917,7 @@ tasFixedTickCave:
   add [tasState+524], eax             // +0x524: sum of real (unforced) ticks
   inc dword ptr [tasState+52C]        // +0x52C: render frame count
   // Check force-fixed-tick (tasState+0x520): 0=natural, N=force N ticks/frame.
-  // Lua controls this: set to 2 for deterministic PLAY, 0 for natural REC.
+  // Lua/UI controls this: 0=natural ticks (proven zero-drift config), N=force N ticks/frame.
   cmp dword ptr [tasState+520], 0
   jne tft_fixed
   // Natural: pass through computed tick count, but clamp __ftol garbage.

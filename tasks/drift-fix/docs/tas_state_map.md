@@ -179,7 +179,25 @@ These are branch-specific tuning knobs and should be treated carefully.
 | `+0x5C4` | apply rec ctl state | replay REC helper fields |
 | `+0x5C8` | apply rec raw LR state | raw left/right override |
 
-## Group 6: Restart-Sensitive Fields
+## Group 6: Segment Fields (Milestone 4)
+
+These fields support segment-based TAS recording and playback.
+
+| Offset | Name | Primary writer | Primary reader | Why it matters |
+|---|---|---|---|---|
+| `+0x700` | `segment_index` | Harness/UI | Cave 2 / harness | Current segment number (0-based) |
+| `+0x704` | `segment_start_frame` | Harness/UI | Cave 2 | Frame offset where current segment begins |
+| `+0x708` | `continue_from_frame` | Harness/UI (CONT button) | Cave 2 | Command to continue recording from this frame; 0=disabled |
+| `+0x70C` | `segment_count` | Cave 2 / harness | Harness/UI | Total segments in current run |
+| `+0x710` | `snapshot_size` | Cave 2 (boundary capture) | Harness (restore) | Size of last captured boundary snapshot |
+| `+0x714` | `snapshot_flags` | Cave 2 / harness | Harness | Bitmask: bit0=player, bit1=physics, bit2=fpu, bit3=rand_seed |
+| `+0x718` | `snapshot_buffer_ptr` | Harness (alloc) | Cave 2 (capture/restore) | Pointer to external snapshot allocation |
+| `+0x71C` | `snapshot_buffer_capacity` | Harness (alloc) | Cave 2 | Total bytes allocated for snapshot buffer |
+| `+0x720` | `segment_boundaries[32]` | Cave 2 / harness | Harness/UI | Array of (frame, input_log_offset) pairs, 8 bytes each |
+
+Backward compatibility: all segment fields default to 0. Existing single-segment recordings work unchanged (segment_count=0 means legacy single-segment mode).
+
+## Group 7: Restart-Sensitive Fields
 
 These are the fields that determine whether a run is trustworthy after F5.
 
@@ -194,7 +212,7 @@ Operational rule:
 
 - if restart/replayCapture state is not clean, do not interpret drift metrics
 
-## Group 7: Diagnostics That Matter Most
+## Group 8: Diagnostics That Matter Most
 
 The cave exposes many diagnostics. These are the ones most useful for current branch work.
 

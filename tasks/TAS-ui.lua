@@ -674,11 +674,19 @@ local function makeBtn(caption, left, width)
   return btn
 end
 
-local btnRec  = makeBtn("REC",  10, 80)
-local btnStop = makeBtn("STOP", 100, 80)
-local btnPlay = makeBtn("PLAY", 190, 80)
+local btnRec  = makeBtn("REC [F9]",  10, 80)
+local btnStop = makeBtn("STOP [F11]", 100, 80)
+local btnPlay = makeBtn("PLAY [F10]", 190, 80)
 local btnDump = makeBtn("Dump", 280, 80)
 y = y + 40
+
+-- TEST button (self-test 4-gate verification)
+local btnTest = makeBtn("TEST", 10, 360)
+y = y + 40
+local lblGate0 = addLabel("G0: ---")
+local lblGate1 = addLabel("G1: ---")
+local lblGate2 = addLabel("G2: ---")
+local lblGate3 = addLabel("G3: ---")
 
 -- PosLock not needed — zero drift achieved with mode 6 + Cave 1C blocking
 local chkPosLock = { Checked = false }  -- stub for existing references
@@ -690,6 +698,7 @@ f.Height = y + 10
 
 local restartWatchTimer = nil
 local maxDriftValue = 0.0
+local selfTestCo = nil  -- coroutine for self-test state machine
 
 local function resetMaxDrift()
   maxDriftValue = 0.0
@@ -837,6 +846,8 @@ btnRec.OnClick = function()
 end
 
 btnStop.OnClick = function()
+  -- Cancel self-test if running
+  if selfTestCo then selfTestCo = nil end
   -- Pico cleanup
   if _G._picoPlayTimer then
     _G._picoPlayTimer.Enabled = false
@@ -1194,6 +1205,417 @@ btnDump.OnClick = function()
 end
 
 -- ============================================================================
+-- STEP 5b: Self-Test (4-gate verification via coroutine)
+-- ============================================================================
+
+local function selfTestBody()
+  -- Helpers ---------------------------------------------------------------
+  local function updateGate(lbl, name, status, detail)
+    lbl.Caption = name .. ": " .. status .. (detail and (" - " .. detail) or "")
+    if status == "PASS" then lbl.Font.Color = 0x00AA00
+    elseif status == "FAIL" then lbl.Font.Color = 0x0000FF
+    else lbl.Font.Color = 0x000000 end
+  end
+
+  local function yieldMs(ms)
+    local deadline = os.clock() + ms / 1000
+    while os.clock() < deadline do coroutine.yield() end
+  end
+
+  local function waitRecCount(target, timeout_s)
+    local deadline = os.clock() + (timeout_s or 60)
+    while os.clock() < deadline do
+      local count = readInteger(tasState + 0x08) or 0
+      if count >= target then return true, count end
+      coroutine.yield()
+    end
+    return false, readInteger(tasState + 0x08) or 0
+  end
+
+  local function waitPlayIndex(target, timeout_s)
+    local deadline = os.clock() + (timeout_s or 60)
+    while os.clock() < deadline do
+      local idx = readInteger(tasState + 0x3C) or -1
+      if idx >= target then return true, idx end
+      coroutine.yield()
+    end
+    return false, readInteger(tasState + 0x3C) or -1
+  end
+
+  local function doRestart()
+    local done = false
+    waitForRestart(function(_frame) done = true end)
+    local deadline = os.clock() + 30
+    while not done and os.clock() < deadline do
+      if lblStatus.Caption:find("RESTART FAILED") then return false end
+      coroutine.yield()
+    end
+    return done
+  end
+
+  local function prepareRec()
+    resetMaxDrift()
+    fastZero(tasInputLog, 40000)
+    fastZero(tasState + TAS_EVENT_LOG_BASE, TAS_EVENT_LOG_BYTES)
+    fastZero(tasCoords, 40000 * 12)
+    local pc = safeAddr("tasPlayCoords")
+    if pc and pc ~= 0 then fastZero(pc, 40000 * 12) end
+    writeInteger(tasState + 0x00, 0)     -- mode OFF
+    writeInteger(tasState + 0x04, -1)    -- record_start_frame
+    writeInteger(tasState + 0x08, 0)     -- count
+    writeInteger(tasState + 0x0C, 0)     -- playback pos
+    writeInteger(tasState + 0x18, 0)     -- prev mask
+    writeInteger(tasState + 0x30, 6)     -- inject_mode 6
+    writeInteger(tasState + 0x34, -1)    -- frame gate
+    writeInteger(tasState + 0x38, -1)    -- play_start_frame
+    writeInteger(tasState + 0x3C, -1)    -- play_coords_index
+    writeInteger(tasState + 0x40, -1)    -- last_rec_offset dedup
+    writeInteger(tasState + 0x44, -1)    -- last_play_index dedup
+    writeInteger(tasState + 0x48, 0)     -- anchor_z_bits
+    writeInteger(tasState + 0x4C, 0)     -- rec_first_move
+    writeInteger(tasState + 0x50, 0)     -- debug
+    writeInteger(tasState + 0x5C, TAS_22P_INPUT_SOURCE)
+    writeInteger(tasState + 0x64, 0)     -- rec_event_count
+    writeInteger(tasState + 0x68, 0)     -- play_event_pos
+    writeInteger(tasState + 0x6C, 0)     -- rec_dispatch_seq
+    writeInteger(tasState + 0x70, -1)    -- rec_last_frame_seen
+    writeInteger(tasState + 0x74, 0)     -- rec_event_overflow
+    writeInteger(tasState + 0x78, 0)     -- play_event_miss
+    writeInteger(tasState + 0x94, 0)     -- diag_post_transitions
+    writeInteger(tasState + 0x98, 0)     -- diag_post_frames
+    writeInteger(tasState + 0x9C, -1)    -- pre_frame_gate
+    writeInteger(tasState + 0x5B0, 2)    -- force_direct=2
+    writeInteger(tasState + 0x620, 0)    -- rec_prepump_gaks_mask
+    writeInteger(tasState + 0x2C, 0)     -- cave replay ptr
+    writeInteger(tasState + 0x1C, 0)     -- cave player ptr
+    local rc = safeAddr("replayCapture")
+    if rc and rc ~= 0 then writeInteger(rc, 0) end
+    releaseAllKeys()
+    writeInteger(tasState + 0x520, 0)    -- fft OFF
+    writeInteger(tasState + 0x530, 0)    -- tick_log_index
+    writeInteger(tasState + 0x648, 0)    -- tick_replay_mode OFF
+  end
+
+  -- Config ----------------------------------------------------------------
+  local ST_FRAMES = 500      -- frames per phase
+  local ST_PREROLL = 100     -- preroll before steering
+  local ST_STEER_TICKS = 68  -- ticks per steer direction (~0.68s at 100fps)
+
+  -- =====================================================================
+  -- GATE 0: Baseline REC (no steering) — verify player moves forward
+  -- =====================================================================
+  updateGate(lblGate0, "G0", "RUNNING", "baseline REC")
+  lblStatus.Caption = "Status: TEST - Baseline F5"
+  prepareRec()
+
+  if not doRestart() then
+    updateGate(lblGate0, "G0", "FAIL", "F5 failed")
+    return
+  end
+
+  writeInteger(tasState + 0x00, 1)  -- REC
+  lblStatus.Caption = "Status: TEST - Baseline REC"
+
+  local ok, cnt = waitRecCount(ST_FRAMES, 60)
+  writeInteger(tasState + 0x00, 0)  -- STOP
+
+  if not ok then
+    updateGate(lblGate0, "G0", "FAIL", string.format("only %d frames", cnt))
+    return
+  end
+
+  -- Capture baseline coords into Lua tables
+  local baseX, baseZ = {}, {}
+  local baseCount = readInteger(tasState + 0x08) or 0
+  for i = 0, baseCount - 1 do
+    baseX[i] = readFloat(tasCoords + i * 12) or 0
+    baseZ[i] = readFloat(tasCoords + i * 12 + 8) or 0
+  end
+
+  local baseTravel = math.abs((baseZ[baseCount - 1] or 0) - (baseZ[0] or 0))
+  if baseTravel > 5.0 then
+    updateGate(lblGate0, "G0", "PASS", string.format("travel=%.1f", baseTravel))
+  else
+    updateGate(lblGate0, "G0", "FAIL", string.format("travel=%.1f (need >5)", baseTravel))
+    return
+  end
+
+  yieldMs(500)
+
+  -- =====================================================================
+  -- GATE 1: Steered REC (Pico L/R) — verify steering changes path
+  -- =====================================================================
+  updateGate(lblGate1, "G1", "RUNNING", "steered REC")
+  lblStatus.Caption = "Status: TEST - Steered F5"
+  prepareRec()
+
+  if not doRestart() then
+    updateGate(lblGate1, "G1", "FAIL", "F5 failed")
+    return
+  end
+
+  writeInteger(tasState + 0x00, 1)  -- REC
+  lblStatus.Caption = "Status: TEST - Steered preroll"
+
+  if not waitRecCount(ST_PREROLL, 30) then
+    writeInteger(tasState + 0x00, 0)
+    updateGate(lblGate1, "G1", "FAIL", "preroll timeout")
+    return
+  end
+
+  -- Open Pico for steering
+  if _G._picoSerial then
+    pcall(function() _G._picoSerial.close() end)
+    _G._picoSerial = nil
+  end
+  local pico = dofile("C:\\Users\\user\\git\\cheatengine-mcp-bridge\\tasks\\pico\\serial.lua")
+  local picoOpened = false
+  for _, port in ipairs({PICO_COM_PORT, PICO_COM_PORT - 1, PICO_COM_PORT - 2}) do
+    if port and port > 0 and pico.open(port) then picoOpened = true; break end
+    pico.close()
+  end
+  if not picoOpened then
+    writeInteger(tasState + 0x00, 0)
+    updateGate(lblGate1, "G1", "FAIL", "Pico open failed")
+    return
+  end
+
+  -- Steer: LEFT, RIGHT, LEFT, RIGHT
+  local steerMasks = {0x01, 0x02, 0x01, 0x02}
+  local steerNames = {"LEFT", "RIGHT", "LEFT", "RIGHT"}
+  local c0 = readInteger(tasState + 0x08) or 0
+
+  for phase = 1, 4 do
+    lblStatus.Caption = string.format("Status: TEST - Steer %s (%d/4)", steerNames[phase], phase)
+    pico.send(steerMasks[phase])
+    local target = c0 + phase * ST_STEER_TICKS
+    local steerOk = waitRecCount(target, 30)
+    if not steerOk then
+      pico.send(0x00); pico.close()
+      writeInteger(tasState + 0x00, 0)
+      updateGate(lblGate1, "G1", "FAIL", "steer timeout phase " .. phase)
+      return
+    end
+  end
+
+  pico.send(0x00)  -- release all keys
+  pico.close()
+
+  -- Wait for total frames
+  waitRecCount(ST_FRAMES, 60)
+  writeInteger(tasState + 0x00, 0)  -- STOP
+
+  -- Capture steered coords
+  local recCount = readInteger(tasState + 0x08) or 0
+  local recX, recZ = {}, {}
+  for i = 0, recCount - 1 do
+    recX[i] = readFloat(tasCoords + i * 12) or 0
+    recZ[i] = readFloat(tasCoords + i * 12 + 8) or 0
+  end
+
+  -- Gate 1 check: steering diverged from baseline + transitions exist
+  local maxBaseVsRecX = 0
+  for i = 0, math.min(recCount, baseCount) - 1 do
+    local dx = math.abs((recX[i] or 0) - (baseX[i] or 0))
+    if dx > maxBaseVsRecX then maxBaseVsRecX = dx end
+  end
+  local transitions = 0
+  local prevMask = 0
+  for i = 0, recCount - 1 do
+    local m = readBytes(tasInputLog + i, 1) or 0
+    if m ~= prevMask then transitions = transitions + 1 end
+    prevMask = m
+  end
+
+  if maxBaseVsRecX > 1.0 and transitions > 0 then
+    updateGate(lblGate1, "G1", "PASS", string.format("deltaX=%.1f trans=%d", maxBaseVsRecX, transitions))
+  else
+    updateGate(lblGate1, "G1", "FAIL", string.format("deltaX=%.1f trans=%d", maxBaseVsRecX, transitions))
+    return
+  end
+
+  yieldMs(500)
+
+  -- =====================================================================
+  -- GATE 2+3: PLAY — verify steering replays (G2) and zero drift (G3)
+  -- =====================================================================
+  updateGate(lblGate2, "G2", "RUNNING", "playback")
+  updateGate(lblGate3, "G3", "RUNNING", "playback")
+  lblStatus.Caption = "Status: TEST - Play F5"
+
+  -- Setup PLAY state (mirrors btnPlay.OnClick)
+  resetMaxDrift()
+  local playCoordsBuf = safeAddr("tasPlayCoords")
+  if playCoordsBuf and playCoordsBuf ~= 0 then
+    fastZero(playCoordsBuf, recCount * 12)
+  end
+  writeInteger(tasState + 0x0C, 0)     -- playback pos
+  writeInteger(tasState + 0x18, 0)     -- prev mask
+  writeInteger(tasState + 0x30, 6)     -- inject_mode 6
+  writeInteger(tasState + 0x34, -1)    -- frame gate
+  writeInteger(tasState + 0x38, -1)    -- play_start_frame (set below)
+  writeInteger(tasState + 0x3C, -1)    -- play_coords_index
+  writeInteger(tasState + 0x40, -1)    -- last_rec_offset dedup
+  writeInteger(tasState + 0x44, -1)    -- last_play_index dedup
+  writeInteger(tasState + 0x5C, 0)     -- input_source=0 (buffer sample)
+  writeInteger(tasState + 0x5B0, 2)    -- force_direct=2
+  writeInteger(tasState + 0x5D8, 1)    -- use_rec_msg_args
+  writeInteger(tasState + 0x508, 0)    -- poslock off
+
+  -- Find first movement frame for alignment
+  local recFirstMove = -1
+  local initZ_bits = readInteger(tasCoords + 8)
+  for i = 1, recCount - 1 do
+    local z_bits = readInteger(tasCoords + i * 12 + 8)
+    if z_bits ~= initZ_bits then recFirstMove = i; break end
+  end
+
+  local recStartFrame = readInteger(tasState + 0x04) or 0
+  writeInteger(tasState + 0x38, recStartFrame)  -- fixed play_start_frame
+  writeInteger(tasState + 0x48, 0)              -- anchor_z_bits disabled
+  writeInteger(tasState + 0x4C, recFirstMove)   -- rec_first_move
+
+  -- Refresh hwnd
+  local h = findWindow(nil, "Supreme Snowboarding")
+  if not h or h == 0 then
+    h = findWindow(nil, "Supreme Snowboarding Copyright (C) 1999 by Housemarque, Inc.")
+  end
+  if not h or h == 0 then h = findWindow("Supreme", nil) end
+  hwnd = h
+  writeInteger(tasState + 0x10, hwnd)
+  writeInteger(tasState + 0x14, getAddress("user32.PostMessageA"))
+  writeInteger(tasState + 0x518, getAddress("user32.SendMessageA"))
+  tasPlayCoords = safeAddr("tasPlayCoords") or 0
+
+  writeInteger(tasState + 0x2C, 0)
+  writeInteger(tasState + 0x1C, 0)
+  local rc = safeAddr("replayCapture")
+  if rc and rc ~= 0 then writeInteger(rc, 0) end
+
+  -- Ensure Pico is closed (proven zero-drift: Pico closed during PLAY)
+  if _G._picoSerial then
+    pcall(function() _G._picoSerial.releaseAll() end)
+    pcall(function() _G._picoSerial.close() end)
+    _G._picoSerial = nil
+  end
+
+  releaseAllKeys()
+  writeInteger(tasState + 0x520, 0)    -- fft OFF
+  writeInteger(tasState + 0x530, 0)    -- tick_log_index
+  writeInteger(tasState + 0x648, 0)    -- tick_replay_mode OFF
+
+  if not doRestart() then
+    updateGate(lblGate2, "G2", "FAIL", "F5 failed")
+    updateGate(lblGate3, "G3", "FAIL", "F5 failed")
+    return
+  end
+
+  -- Arm-wait: wait for frame to reach recStartFrame
+  if recStartFrame > 0 then
+    local deadline = os.clock() + 10
+    while os.clock() < deadline do
+      local _, _, curFrame = getPlayerAndFrame()
+      if curFrame and curFrame >= recStartFrame then break end
+      coroutine.yield()
+    end
+  end
+
+  writeInteger(tasState + 0x34, -1)    -- process first frame immediately
+  writeInteger(tasState + 0x00, 2)     -- PLAY
+  lblStatus.Caption = "Status: TEST - Playing"
+
+  -- Wait for playback to reach near end
+  local playOk = waitPlayIndex(recCount - 2, 60)
+  writeInteger(tasState + 0x00, 0)     -- STOP
+  yieldMs(200)
+
+  if not playOk then
+    updateGate(lblGate2, "G2", "FAIL", "playback timeout")
+    updateGate(lblGate3, "G3", "FAIL", "playback timeout")
+    return
+  end
+
+  -- Gate 2: PLAY vs baseline X divergence (playback steering worked)
+  local pca = safeAddr("tasPlayCoords") or 0
+  local maxPlayVsBaseX = 0
+  if pca ~= 0 then
+    for i = 0, math.min(recCount, baseCount) - 1 do
+      local px = readFloat(pca + i * 12) or 0
+      if (baseX[i] or 0) ~= 0 and px ~= 0 then
+        local dx = math.abs(px - (baseX[i] or 0))
+        if dx > maxPlayVsBaseX then maxPlayVsBaseX = dx end
+      end
+    end
+  end
+
+  if maxPlayVsBaseX > 1.0 then
+    updateGate(lblGate2, "G2", "PASS", string.format("deltaX=%.1f", maxPlayVsBaseX))
+  else
+    updateGate(lblGate2, "G2", "FAIL", string.format("deltaX=%.1f (need >1.0)", maxPlayVsBaseX))
+  end
+
+  -- Gate 3: REC vs PLAY drift (must be zero)
+  local maxDriftX = 0
+  local maxDriftZ = 0
+  local firstDriftFrame = -1
+  local lastPlayIdx = readInteger(tasState + 0x44) or 0
+  local checkStart = (recFirstMove >= 0) and recFirstMove or 0
+
+  if pca ~= 0 then
+    for i = checkStart, math.min(lastPlayIdx, recCount - 1) do
+      local px = readFloat(pca + i * 12) or 0
+      local pz = readFloat(pca + i * 12 + 8) or 0
+      if (recZ[i] or 0) ~= 0 and pz ~= 0 then
+        local dx = math.abs(px - (recX[i] or 0))
+        local dz = math.abs(pz - (recZ[i] or 0))
+        if dx > maxDriftX then maxDriftX = dx end
+        if dz > maxDriftZ then maxDriftZ = dz end
+        if firstDriftFrame == -1 and (dx > 0.001 or dz > 0.001) then
+          firstDriftFrame = i
+        end
+      end
+    end
+  end
+
+  local zeroDrift = maxDriftX < 0.001 and maxDriftZ < 0.001
+  if zeroDrift then
+    updateGate(lblGate3, "G3", "PASS", string.format("dX=%.9f dZ=%.9f", maxDriftX, maxDriftZ))
+  else
+    updateGate(lblGate3, "G3", "FAIL", string.format("dX=%.6f dZ=%.6f @f%d", maxDriftX, maxDriftZ, firstDriftFrame))
+  end
+
+  -- Final verdict
+  local allPass = zeroDrift and maxPlayVsBaseX > 1.0 and maxBaseVsRecX > 1.0 and baseTravel > 5.0
+  if allPass then
+    lblStatus.Caption = "Status: TEST PASSED (all 4 gates)"
+    lblStatus.Font.Color = 0x00AA00
+  else
+    lblStatus.Caption = "Status: TEST FAILED"
+    lblStatus.Font.Color = 0x0000FF
+  end
+end
+
+btnTest.OnClick = function()
+  if selfTestCo and coroutine.status(selfTestCo) ~= "dead" then
+    lblStatus.Caption = "Status: TEST ALREADY RUNNING"
+    return
+  end
+  -- Reset gate labels
+  lblGate0.Caption = "G0: ---"; lblGate0.Font.Color = 0x000000
+  lblGate1.Caption = "G1: ---"; lblGate1.Font.Color = 0x000000
+  lblGate2.Caption = "G2: ---"; lblGate2.Font.Color = 0x000000
+  lblGate3.Caption = "G3: ---"; lblGate3.Font.Color = 0x000000
+  lblStatus.Font.Color = 0x000000
+  selfTestCo = coroutine.create(selfTestBody)
+  local ok, err = coroutine.resume(selfTestCo)
+  if not ok then
+    lblStatus.Caption = "Status: TEST ERROR - " .. tostring(err)
+    lblStatus.Font.Color = 0x0000FF
+    selfTestCo = nil
+  end
+end
+
+-- ============================================================================
 -- STEP 6: Update Timer
 -- ============================================================================
 
@@ -1207,13 +1629,25 @@ tasTimer.Interval = 50  -- 20 FPS update
 
 tasTimer.OnTimer = function()
   if tasClosing then return end
+  -- Self-test coroutine progress
+  if selfTestCo and coroutine.status(selfTestCo) == "suspended" then
+    local stOk, stErr = coroutine.resume(selfTestCo)
+    if not stOk then
+      lblStatus.Caption = "Status: TEST ERROR - " .. tostring(stErr)
+      lblStatus.Font.Color = 0x0000FF
+      selfTestCo = nil
+    elseif coroutine.status(selfTestCo) == "dead" then
+      selfTestCo = nil
+    end
+  end
   local ok2, err2 = pcall(function()
   local player, replay, raceFrame = getPlayerAndFrame()
 
   -- Frame stall detection: if frame counter stops while in REC or PLAY mode,
   -- the race ended (or the game crashed). Stop recording/playback gracefully.
+  -- Skip during self-test — the coroutine manages mode transitions itself.
   local mode = readInteger(tasState + 0x00) or 0
-  if mode == 1 or mode == 2 then
+  if (mode == 1 or mode == 2) and not selfTestCo then
     if raceFrame == crashDetect_lastFrame and raceFrame ~= 0 then
       crashDetect_stallCount = crashDetect_stallCount + 1
       if crashDetect_stallCount >= CRASH_STALL_THRESHOLD then
@@ -1374,8 +1808,33 @@ tasTimer.OnTimer = function()
     end
   end
 
-  -- Status auto-update
-  if mode == 0 then
+  -- Config validation readout
+  local cfgText, cfgColor = validateConfig()
+  lblConfig.Caption = cfgText
+  lblConfig.Font.Color = cfgColor
+
+  -- Hotkey polling (F9=REC, F10=PLAY, F11=STOP)
+  -- Only fire on key-down edge (not held). Skip during self-test.
+  if not selfTestCo then
+    local f9  = isKeyPressed(0x78)  -- VK_F9
+    local f10 = isKeyPressed(0x79)  -- VK_F10
+    local f11 = isKeyPressed(0x7A)  -- VK_F11
+    if f9 and not _G._hk_f9_prev then
+      if mode == 0 then pcall(function() btnRec.OnClick() end) end
+    end
+    if f10 and not _G._hk_f10_prev then
+      if mode == 0 then pcall(function() btnPlay.OnClick() end) end
+    end
+    if f11 and not _G._hk_f11_prev then
+      if mode ~= 0 then pcall(function() btnStop.OnClick() end) end
+    end
+    _G._hk_f9_prev = f9
+    _G._hk_f10_prev = f10
+    _G._hk_f11_prev = f11
+  end
+
+  -- Status auto-update (skip during self-test — coroutine manages its own status)
+  if mode == 0 and not selfTestCo then
     local cur = lblStatus.Caption
     if cur:find("PLAYING") then
       lblStatus.Caption = "Status: FINISHED"

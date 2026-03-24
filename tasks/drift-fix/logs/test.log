@@ -1,172 +1,88 @@
-[2026-03-16 22:42:21 cpu=629.800] REC cache forced: count=502 start=230
-[2026-03-16 22:42:21 cpu=629.800] PLAY refreshTasWindowHooks hwnd=7538896 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
-[2026-03-16 22:42:21 cpu=629.800] focusGame() fg=7538896 game=7538896
-[2026-03-16 22:42:21 cpu=630.124] FRAME startup=true startup live via replayCapture ptr=0xACCB558 frame=728->760 mode=0
-[2026-03-16 22:42:21 cpu=630.124] PICO: opened COM7
-[2026-03-16 22:42:21 cpu=630.355] PICO HID alive on COM7
-[2026-03-16 22:42:22 cpu=631.072] === PHASE 1: BASELINE (no input) ===
-[2026-03-16 22:42:22 cpu=631.181] PLAY refreshTasWindowHooks hwnd=7538896 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
-[2026-03-16 22:42:22 cpu=631.181] focusGame() fg=7538896 game=7538896
-[2026-03-16 22:42:22 cpu=631.506] sendF5 precheck=true preF5 live via replayCapture ptr=0xACCB558 frame=866->898 mode=0
-[2026-03-16 22:42:22 cpu=631.506] sendF5() frameBefore=898
-[2026-03-16 22:42:22 cpu=631.506] focusGame() fg=7538896 game=7538896
-[2026-03-16 22:42:22 cpu=631.678] unhookAllCaves: restored Cave1,Cave3B
-[2026-03-16 22:42:22 cpu=631.678] sendF5: restart hooks temporarily unhooked
-[2026-03-16 22:42:23 cpu=631.912]   sendF5 attempt 1: sending Pico F5 (forced) (frame=939)
-[2026-03-16 22:42:24 cpu=633.627] rehookAllCaves: hooked Cave1,Cave3B
-[2026-03-16 22:42:24 cpu=633.627] sendF5: caves rehooked
-[2026-03-16 22:42:25 cpu=633.889]   sendF5 attempt 1: frameAfter=178
-[2026-03-16 22:42:25 cpu=634.106] BASELINE frameStable=true frame stabilized 178->199 (+21)
-[2026-03-16 22:42:25 cpu=634.108] BASELINE clearGameInputState=true sg=0x2BAA3C0 kb=0x2B5D430 diObj=0x2B5D680
-[2026-03-16 22:42:25 cpu=634.296] BASELINE neutralLR=true gaksL=0x0 gaksR=0x0
-[2026-03-16 22:42:25 cpu=634.296] BASELINE REC started, frame=218
-[2026-03-16 22:42:30 cpu=639.444] BASELINE: travel=37.883 startFrame=218
-[2026-03-16 22:42:30 cpu=639.444] === PHASE 2: RECORD (Pico steering) ===
-[2026-03-16 22:42:30 cpu=639.574] RECORD: using cached dataset count=500 startFrame=230 events=8
-[2026-03-16 22:42:30 cpu=639.578] REC_EVENTS: count=8 overflow=0
-[2026-03-16 22:42:30 cpu=639.578] REC_EVENT_PROFILE: leftRepeatBeforeUp=0 rightRepeatBeforeUp=0 leftSameOffDupDown=0 rightSameOffDupDown=0 leftDnUpSameOff=0 rightDnUpSameOff=0 leftFirstSpan=50 rightFirstSpan=50 leftFirstDownOff=125 leftFirstUpOff=175 rightFirstDownOff=205 rightFirstUpOff=255 leftDownCount=2 leftUpCount=2 rightDownCount=2 rightUpCount=2 leftLastDownOff=284 leftLastUpOff=335 rightLastDownOff=353 rightLastUpOff=404 leftLastSpan=210 rightLastSpan=199 evt1Off=125 evt1Bit=1 evt1Down=1 evt1Seq=0 evt2Off=175 evt2Bit=1 evt2Down=0 evt2Seq=0 evt3Off=205 evt3Bit=2 evt3Down=1 evt3Seq=0 evt4Off=255 evt4Bit=2 evt4Down=0 evt4Seq=0 seqNonZeroCount=0 maxSeq=0 firstSeqOff=-1 firstSeqVal=-1 firstSeqBit=0 firstSeqDown=-1 lastSeqOff=-1 lastSeqVal=-1 lastSeqBit=0 lastSeqDown=-1
-[2026-03-16 22:42:30 cpu=639.579] REC_EVENT_TAIL: eventCount=8 lastEvt1Off=404 lastEvt1Bit=2 lastEvt1Down=0 lastEvt1Seq=0 lastEvt2Off=353 lastEvt2Bit=2 lastEvt2Down=1 lastEvt2Seq=0 lastEvt3Off=335 lastEvt3Bit=1 lastEvt3Down=0 lastEvt3Seq=0 lastEvt4Off=284 lastEvt4Bit=1 lastEvt4Down=1 lastEvt4Seq=0
-[2026-03-16 22:42:30 cpu=639.579] STEER_CHECK: baseVsRec_maxDeltaX=5.025 STEERING=YES
-[2026-03-16 22:42:30 cpu=639.579] === PHASE 3: PLAYBACK (no Pico) ===
-[2026-03-16 22:42:30 cpu=639.580] PLAY refreshTasWindowHooks hwnd=7538896 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
-[2026-03-16 22:42:30 cpu=639.580] focusGame() fg=7538896 game=7538896
-[2026-03-16 22:42:31 cpu=639.897] sendF5 precheck=true preF5 live via replayCapture ptr=0xACCB3B8 frame=747->778 mode=0
-[2026-03-16 22:42:31 cpu=639.897] sendF5() frameBefore=778
-[2026-03-16 22:42:31 cpu=639.897] focusGame() fg=7538896 game=7538896
-[2026-03-16 22:42:31 cpu=640.068] unhookAllCaves: restored Cave1,Cave3B
-[2026-03-16 22:42:31 cpu=640.068] sendF5: restart hooks temporarily unhooked
-[2026-03-16 22:42:31 cpu=640.301]   sendF5 attempt 1: sending Pico F5 (forced) (frame=819)
-[2026-03-16 22:42:33 cpu=642.012] rehookAllCaves: hooked Cave1,Cave3B
-[2026-03-16 22:42:33 cpu=642.012] sendF5: caves rehooked
-[2026-03-16 22:42:33 cpu=642.278]   sendF5 attempt 1: frameAfter=179
-[2026-03-16 22:42:33 cpu=642.495] PLAY frameStable=true frame stabilized 179->200 (+21)
-[2026-03-16 22:42:33 cpu=642.496] Pico CLOSED before playback
-[2026-03-16 22:42:33 cpu=642.497] PLAY refreshTasWindowHooks hwnd=7538896 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
-[2026-03-16 22:42:33 cpu=642.498] PLAY clearGameInputState=true sg=0x2BAA3C0 kb=0x2B5D430 diObj=0x2B5D680
-[2026-03-16 22:42:33 cpu=642.590] PLAY started, frame=210 attempt=1
-[2026-03-16 22:42:38 cpu=647.744] REC_CACHE: forced count=502 start=230
-BASELINE: travel=37.883 startFrame=218
-RECORD: using cached dataset count=500 startFrame=230 events=8
-RECORD: count=500 nz=202 trans=9 travel=38.478 startFrame=230
-REC_MASK_HIST: m00=298 m01=101 m02=101 m03=0
-REC_EVENTS: count=8 overflow=0
-REC_EVENT_PROFILE: leftRepeatBeforeUp=0 rightRepeatBeforeUp=0 leftSameOffDupDown=0 rightSameOffDupDown=0 leftDnUpSameOff=0 rightDnUpSameOff=0 leftFirstSpan=50 rightFirstSpan=50 leftFirstDownOff=125 leftFirstUpOff=175 rightFirstDownOff=205 rightFirstUpOff=255 leftDownCount=2 leftUpCount=2 rightDownCount=2 rightUpCount=2 leftLastDownOff=284 leftLastUpOff=335 rightLastDownOff=353 rightLastUpOff=404 leftLastSpan=210 rightLastSpan=199 evt1Off=125 evt1Bit=1 evt1Down=1 evt1Seq=0 evt2Off=175 evt2Bit=1 evt2Down=0 evt2Seq=0 evt3Off=205 evt3Bit=2 evt3Down=1 evt3Seq=0 evt4Off=255 evt4Bit=2 evt4Down=0 evt4Seq=0 seqNonZeroCount=0 maxSeq=0 firstSeqOff=-1 firstSeqVal=-1 firstSeqBit=0 firstSeqDown=-1 lastSeqOff=-1 lastSeqVal=-1 lastSeqBit=0 lastSeqDown=-1
-REC_EVENT_TAIL: eventCount=8 lastEvt1Off=404 lastEvt1Bit=2 lastEvt1Down=0 lastEvt1Seq=0 lastEvt2Off=353 lastEvt2Bit=2 lastEvt2Down=1 lastEvt2Seq=0 lastEvt3Off=335 lastEvt3Bit=1 lastEvt3Down=0 lastEvt3Seq=0 lastEvt4Off=284 lastEvt4Bit=1 lastEvt4Down=1 lastEvt4Seq=0
-STEER_CHECK: baseVsRec_maxDeltaX=5.025 STEERING=YES
+[2026-03-23 00:31:07 cpu=181.889] PLAY refreshTasWindowHooks hwnd=20318706 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-23 00:31:07 cpu=181.889] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:08 cpu=182.204] FRAME startup=true startup live via replayCapture ptr=0xABD62F8 frame=2214->2247 mode=0
+[2026-03-23 00:31:08 cpu=182.204] PICO: opened COM7
+[2026-03-23 00:31:08 cpu=182.438] PICO HID alive on COM7
+[2026-03-23 00:31:09 cpu=183.156] === PHASE 1: BASELINE (no input) ===
+[2026-03-23 00:31:09 cpu=183.262] PLAY refreshTasWindowHooks hwnd=20318706 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-23 00:31:09 cpu=183.262] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:09 cpu=183.580] sendF5 precheck=true preF5 live via replayCapture ptr=0xABD62F8 frame=2352->2384 mode=0
+[2026-03-23 00:31:09 cpu=183.581] sendF5() frameBefore=2384
+[2026-03-23 00:31:09 cpu=183.581] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:09 cpu=183.753] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-23 00:31:09 cpu=183.753] sendF5: restart hooks temporarily unhooked
+[2026-03-23 00:31:10 cpu=183.990]   sendF5 attempt 1: sending Pico F5 (forced) (frame=2426)
+[2026-03-23 00:31:11 cpu=185.696] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-23 00:31:11 cpu=185.696] sendF5: caves rehooked
+[2026-03-23 00:31:12 cpu=185.946]   sendF5 attempt 1: frameAfter=176
+[2026-03-23 00:31:12 cpu=186.168] BASELINE frameStable=true frame stabilized 176->199 (+23)
+[2026-03-23 00:31:12 cpu=186.170] BASELINE clearGameInputState=true sg=0x2C1E530 kb=0x2BD4960 diObj=0x2BCE500
+[2026-03-23 00:31:12 cpu=186.360] BASELINE neutralLR=true gaksL=0x0 gaksR=0x0
+[2026-03-23 00:31:12 cpu=186.360] BASELINE REC started, frame=217
+[2026-03-23 00:31:17 cpu=191.472] BASELINE: travel=38.547 startFrame=217
+[2026-03-23 00:31:17 cpu=191.472] === PHASE 2: RECORD (Pico steering) ===
+[2026-03-23 00:31:17 cpu=191.578] PLAY refreshTasWindowHooks hwnd=20318706 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-23 00:31:17 cpu=191.578] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:17 cpu=191.893] sendF5 precheck=true preF5 live via replayCapture ptr=0xABD70C8 frame=740->771 mode=0
+[2026-03-23 00:31:17 cpu=191.893] sendF5() frameBefore=771
+[2026-03-23 00:31:17 cpu=191.893] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:18 cpu=192.067] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-23 00:31:18 cpu=192.067] sendF5: restart hooks temporarily unhooked
+[2026-03-23 00:31:18 cpu=192.300]   sendF5 attempt 1: sending Pico F5 (forced) (frame=811)
+[2026-03-23 00:31:20 cpu=194.015] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-23 00:31:20 cpu=194.015] sendF5: caves rehooked
+[2026-03-23 00:31:20 cpu=194.280]   sendF5 attempt 1: frameAfter=179
+[2026-03-23 00:31:20 cpu=194.498] REC frameStable=true frame stabilized 179->200 (+21)
+[2026-03-23 00:31:20 cpu=194.610] RECORD clearGameInputState=true sg=0x2C1E530 kb=0x2BD4960 diObj=0x2BCE500
+[2026-03-23 00:31:20 cpu=194.798] RECORD pre-REC neutralLR=true gaksL=0x0 gaksR=0x0
+[2026-03-23 00:31:20 cpu=194.798] RECORD REC started, frame=230
+[2026-03-23 00:31:22 cpu=195.985] RECORD pre-steer neutralLR=true gaksL=0x0 gaksR=0x0
+[2026-03-23 00:31:22 cpu=195.985] Pico steering: LEFT
+[2026-03-23 00:31:22 cpu=196.780] Pico steering: RIGHT
+[2026-03-23 00:31:23 cpu=197.577] Pico steering: LEFT
+[2026-03-23 00:31:24 cpu=198.268] Pico steering: RIGHT
+[2026-03-23 00:31:25 cpu=198.960] Pico steering: released
+[2026-03-23 00:31:26 cpu=199.960] REC_CACHE: saved path=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\rec_cache_v1.txt count=504
+[2026-03-23 00:31:26 cpu=199.962] REC_EVENTS: count=0 overflow=0
+[2026-03-23 00:31:26 cpu=199.962] REC_EVENT_PROFILE: leftRepeatBeforeUp=0 rightRepeatBeforeUp=0 leftSameOffDupDown=0 rightSameOffDupDown=0 leftDnUpSameOff=0 rightDnUpSameOff=0 leftFirstSpan=-1 rightFirstSpan=-1 leftFirstDownOff=-1 leftFirstUpOff=-1 rightFirstDownOff=-1 rightFirstUpOff=-1 leftDownCount=0 leftUpCount=0 rightDownCount=0 rightUpCount=0 leftLastDownOff=-1 leftLastUpOff=-1 rightLastDownOff=-1 rightLastUpOff=-1 leftLastSpan=-1 rightLastSpan=-1 evt1Off=-1 evt1Bit=0 evt1Down=-1 evt1Seq=-1 evt2Off=-1 evt2Bit=0 evt2Down=-1 evt2Seq=-1 evt3Off=-1 evt3Bit=0 evt3Down=-1 evt3Seq=-1 evt4Off=-1 evt4Bit=0 evt4Down=-1 evt4Seq=-1 seqNonZeroCount=0 maxSeq=0 firstSeqOff=-1 firstSeqVal=-1 firstSeqBit=0 firstSeqDown=-1 lastSeqOff=-1 lastSeqVal=-1 lastSeqBit=0 lastSeqDown=-1
+[2026-03-23 00:31:26 cpu=199.962] REC_EVENT_TAIL: eventCount=0 lastEvt1Off=-1 lastEvt1Bit=0 lastEvt1Down=-1 lastEvt1Seq=-1 lastEvt2Off=-1 lastEvt2Bit=0 lastEvt2Down=-1 lastEvt2Seq=-1 lastEvt3Off=-1 lastEvt3Bit=0 lastEvt3Down=-1 lastEvt3Seq=-1 lastEvt4Off=-1 lastEvt4Bit=0 lastEvt4Down=-1 lastEvt4Seq=-1
+[2026-03-23 00:31:26 cpu=199.963] STEER_CHECK: baseVsRec_maxDeltaX=4.741 STEERING=YES
+[2026-03-23 00:31:26 cpu=199.963] === PHASE 3: PLAYBACK (no Pico) ===
+[2026-03-23 00:31:26 cpu=199.963] PLAY refreshTasWindowHooks hwnd=20318706 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-23 00:31:26 cpu=199.963] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:26 cpu=200.279] sendF5 precheck=true preF5 live via replayCapture ptr=0xABD6F28 frame=746->778 mode=0
+[2026-03-23 00:31:26 cpu=200.279] sendF5() frameBefore=778
+[2026-03-23 00:31:26 cpu=200.279] focusGame() fg=20318706 game=20318706
+[2026-03-23 00:31:26 cpu=200.452] unhookAllCaves: restored Cave1,Cave3B
+[2026-03-23 00:31:26 cpu=200.452] sendF5: restart hooks temporarily unhooked
+[2026-03-23 00:31:26 cpu=200.688]   sendF5 attempt 1: sending Pico F5 (forced) (frame=820)
+[2026-03-23 00:31:28 cpu=202.395] rehookAllCaves: hooked Cave1,Cave3B
+[2026-03-23 00:31:28 cpu=202.395] sendF5: caves rehooked
+[2026-03-23 00:31:28 cpu=202.661]   sendF5 attempt 1: frameAfter=177
+[2026-03-23 00:31:28 cpu=202.880] PLAY frameStable=true frame stabilized 177->199 (+22)
+[2026-03-23 00:31:28 cpu=202.882] Pico CLOSED before playback
+[2026-03-23 00:31:28 cpu=202.882] PLAY refreshTasWindowHooks hwnd=20318706 postmsg=0x7785BE70 sendmsg=0x7786AD20 peek=0x7786A9C0 disp=0x7786A3B0
+[2026-03-23 00:31:28 cpu=202.884] PLAY clearGameInputState=true sg=0x2C1E530 kb=0x2BD4960 diObj=0x2BCE500
+[2026-03-23 00:31:29 cpu=203.191] PLAY arm wait: target=230 ok=true cur=230
+[2026-03-23 00:31:29 cpu=203.191] PLAY started, frame=230 attempt=1
+[2026-03-23 00:31:34 cpu=208.317] BASELINE: travel=38.547 startFrame=217
+REC_CACHE: saved path=C:\Users\user\git\cheatengine-mcp-bridge\tasks\drift-fix\caches\rec_cache_v1.txt count=504
+RECORD: count=504 nz=227 trans=9 travel=37.996 startFrame=230
+REC_MASK_HIST: m00=277 m01=114 m02=113 m03=0
+REC_EVENTS: count=0 overflow=0
+REC_EVENT_PROFILE: leftRepeatBeforeUp=0 rightRepeatBeforeUp=0 leftSameOffDupDown=0 rightSameOffDupDown=0 leftDnUpSameOff=0 rightDnUpSameOff=0 leftFirstSpan=-1 rightFirstSpan=-1 leftFirstDownOff=-1 leftFirstUpOff=-1 rightFirstDownOff=-1 rightFirstUpOff=-1 leftDownCount=0 leftUpCount=0 rightDownCount=0 rightUpCount=0 leftLastDownOff=-1 leftLastUpOff=-1 rightLastDownOff=-1 rightLastUpOff=-1 leftLastSpan=-1 rightLastSpan=-1 evt1Off=-1 evt1Bit=0 evt1Down=-1 evt1Seq=-1 evt2Off=-1 evt2Bit=0 evt2Down=-1 evt2Seq=-1 evt3Off=-1 evt3Bit=0 evt3Down=-1 evt3Seq=-1 evt4Off=-1 evt4Bit=0 evt4Down=-1 evt4Seq=-1 seqNonZeroCount=0 maxSeq=0 firstSeqOff=-1 firstSeqVal=-1 firstSeqBit=0 firstSeqDown=-1 lastSeqOff=-1 lastSeqVal=-1 lastSeqBit=0 lastSeqDown=-1
+REC_EVENT_TAIL: eventCount=0 lastEvt1Off=-1 lastEvt1Bit=0 lastEvt1Down=-1 lastEvt1Seq=-1 lastEvt2Off=-1 lastEvt2Bit=0 lastEvt2Down=-1 lastEvt2Seq=-1 lastEvt3Off=-1 lastEvt3Bit=0 lastEvt3Down=-1 lastEvt3Seq=-1 lastEvt4Off=-1 lastEvt4Bit=0 lastEvt4Down=-1 lastEvt4Seq=-1
+STEER_CHECK: baseVsRec_maxDeltaX=4.741 STEERING=YES
 PLAY_ATTEMPT: 1/3
-PLAY: driftZ=2.939727783 driftX=1.401917 firstDrift=72 100fps(5.0s)
-PLAY_VS_BASE: maxDeltaX=3.843 REPLAY_STEERED=YES
-CONFIG: rec(mode=1 source=1) play(mode=12 source=2 self_capture=true selfFromInput=false recFirstMove=72 recFirstInputMove=125 recStart=230 startDelta=0 selfMoveDelta=0 lookAhead=0 edgeShift=0 edgeShiftCount=999999 evDelay[Ld=0 Lu=0 Rd=0 Ru=0 altLd=0 split=0 seqOff=0 ignRed=0 forceDir=0 applyMask=0 applyMaskDiOnly=0 applyRec=0 applyRecCtl=0 applyRecRawLR=0 useRecArgs=1 halfShift=0 noEvDispatch=false] rebuildSrc=0 steerEnabled=true steerHoldMs=680 steerGapMs=0 neutralWaitMs=1200)
+PLAY_ARM: target=230 ok=true cur=230 delta=0
+PLAY: driftZ=0.000000000 driftX=0.000000 firstDrift=-1 100fps(5.0s)
+PLAY_VS_BASE: maxDeltaX=4.741 REPLAY_STEERED=YES
+CONFIG: rec(mode=6 source=0) play(mode=6 source=0 self_capture=false selfFromInput=false recFirstMove=72 recFirstInputMove=119 recStart=230 startDelta=0 selfMoveDelta=0 lookAhead=0 edgeShift=0 edgeShiftCount=999999 evDelay[Ld=0 Lu=0 Rd=0 Ru=0 altLd=0 split=0 seqOff=1 ignRed=0 forceDir=2 applyMask=0 applyMaskDiOnly=0 applyRec=0 applyRecCtl=0 applyRecRawLR=0 useRecArgs=1 halfShift=0 noEvDispatch=false] rebuildSrc=0 steerEnabled=true steerHoldMs=680 steerGapMs=0 neutralWaitMs=1200)
 CONFIG_TICK: rec=0 play=0 legacy=0
 CONFIG_F5: pico_only=true
 CONFIG_STEER_TIMING: useTicks=false phaseTicks=68 gapTicks=0
 CONFIG_STEER_PHASES: count=4
-CONFIG_STEER_SCHEDULE: enabled=true forceEnable=true len=4
-CONFIG_TEST: max_ticks=500 compare_ticks=500 rec_count=500
+CONFIG_STEER_SCHEDULE: enabled=false forceEnable=false len=0
+CONFIG_TEST: max_ticks=500 compare_ticks=500 rec_count=504
 CONFIG_TIMEOUTS: baselineRec=120000 recPreroll=30000 rec=120000 play=120000
-CYCLE_SEQ_SUMMARY: samples=498 recAvg=0.000 playAvg=0.000 meanAbsDelta=0.000 mismatch=0 recNonZero=0 playNonZero=0 maxRec=0 maxPlay=0
-DRIFT_DIAG_STATE: recCount=500 playPos=498 playStart=210 lastReplay=708 lastPlayIdx=498 preMask=0x00 postMask=0x00 pumpΔ=0 cycleΔ=0 wmHits=0 wmEat=0 dirDn=0 dirUp=0 recDirDn=0 recDirUp=0 playDirectEntries=0 playDirectCalls=0 playTransSeen=0 fullwmRoute=0 fullwmEnter=0 fullwmMsgcapNull=0 caveLastIdx=498 caveLastMask=0x00 caveLastLogMask=0x00 cavePlaySrc=2 cavePrevExpected=0x00 cavePrevMismatch=0 evCount=8 evPos=8 evMiss=0 preStage=0 pumpHits=0 postmsgCalls=0 preFlag=0 postInjected=0 mode12CarrierPosts=8 mode12CarrierFrame=614 mode12CarrierCount=1
-DRIFT_DIAG_WINDOW: idx=72..77
-DRIFT_TICK i=72 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=282 playPostFrm=282 dFrm=282 recCyc=0 playCyc=0 dCyc=+0 recPhase=72 playPhase=0 dPhase=-72 recX=526.361084 playX=526.361023 dx=0.000061 dDx=0.000061 recZ=52.863789 playZ=52.828701 dz=0.035088 dDz=0.035088
-DRIFT_TICK i=73 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=283 playPostFrm=283 dFrm=283 recCyc=0 playCyc=0 dCyc=+0 recPhase=73 playPhase=0 dPhase=-73 recX=526.361145 playX=526.361023 dx=0.000122 dDx=0.000061 recZ=52.899014 playZ=52.828701 dz=0.070313 dDz=0.035225
-DRIFT_TICK i=74 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=284 playPostFrm=284 dFrm=284 recCyc=0 playCyc=0 dCyc=+0 recPhase=74 playPhase=0 dPhase=-74 recX=526.361206 playX=526.361023 dx=0.000183 dDx=0.000061 recZ=52.934372 playZ=52.828701 dz=0.105671 dDz=0.035358
-DRIFT_TICK i=75 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=285 playPostFrm=285 dFrm=285 recCyc=0 playCyc=0 dCyc=+0 recPhase=75 playPhase=0 dPhase=-75 recX=526.361267 playX=526.361023 dx=0.000244 dDx=0.000061 recZ=52.969864 playZ=52.828701 dz=0.141163 dDz=0.035492
-DRIFT_TICK i=76 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=286 playPostFrm=286 dFrm=286 recCyc=0 playCyc=0 dCyc=+0 recPhase=76 playPhase=0 dPhase=-76 recX=526.361328 playX=526.361023 dx=0.000305 dDx=0.000061 recZ=53.005489 playZ=52.828701 dz=0.176788 dDz=0.035625
-DRIFT_TICK i=77 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=287 playPostFrm=287 dFrm=287 recCyc=0 playCyc=0 dCyc=+0 recPhase=77 playPhase=0 dPhase=-77 recX=526.361389 playX=526.361023 dx=0.000366 dDx=0.000061 recZ=53.041248 playZ=52.828701 dz=0.212547 dDz=0.035759
-DRIFT_TRANSITIONS: first6=[0,125,175,205,255,284] nearest=125 delta=53
-STEER_ONSET L@125 dir=-1 rec_on=138 play_on=138 lag=0 rec_mean=-0.023486 rec_gain=0.00073678 play_gain=0.00114223 gain_ratio=1.5503 rec_hold=0.080183 play_hold=0.085365 hold_ratio=1.0646
-STEER_ONSET R@205 dir=-1 rec_on=205 play_on=205 lag=0 rec_mean=-1.587473 rec_gain=0.02023315 play_gain=0.02357265 gain_ratio=1.1651 rec_hold=1.689229 play_hold=1.744521 hold_ratio=1.0327
-STEER_ONSET L@284 dir=-1 rec_on=284 play_on=284 lag=0 rec_mean=-1.576573 rec_gain=0.00063215 play_gain=-0.00083269 gain_ratio=-1.3172 rec_hold=1.674133 play_hold=1.615519 hold_ratio=0.9650
-STEER_ONSET R@353 dir=-1 rec_on=353 play_on=353 lag=0 rec_mean=-3.691043 rec_gain=0.04038783 play_gain=0.03334263 gain_ratio=0.8256 rec_hold=3.978646 play_hold=3.584816 hold_ratio=0.9010
-STEER_ONSET_SUMMARY: avg_lag=0.000 ticks (play-rec) samples=4
-STEER_ONSET_SUMMARY_L: avg_lag=0.000 samples=2
-STEER_ONSET_SUMMARY_R: avg_lag=0.000 samples=2
-STEER_MAG_SUMMARY: meanAbsGainErr=0.8018 meanAbsHoldErr=0.0578 gainSamples=4 holdSamples=4
-STEER_MAG_SUMMARY_L: meanAbsGainErr=1.4338 meanAbsHoldErr=0.0498 gainSamples=2 holdSamples=2
-STEER_MAG_SUMMARY_R: meanAbsGainErr=0.1697 meanAbsHoldErr=0.0659 gainSamples=2 holdSamples=2
-REC_EVENT_LOG: count=8
-REC_EVENT_LOOP_SUMMARY: nonZero=0 sample=none
-REC_EVENT i=0 off=125 seq=0 loopSeq=0 phase=0x0005 bit=0x01 down=1 vk=0x25 kind=0 ret=0x0B40008D lparam=0x014B0001 a10=0x4EDA8381 a14=0x000005E8
-REC_EVENT i=1 off=175 seq=0 loopSeq=0 phase=0x0005 bit=0x01 down=0 vk=0x25 kind=1 ret=0x0B40008D lparam=0xC14B0001 a10=0x4F277490 a14=0x000005E8
-REC_EVENT i=2 off=205 seq=0 loopSeq=0 phase=0x0005 bit=0x02 down=1 vk=0x27 kind=0 ret=0x0B40008D lparam=0x014D0001 a10=0x4F548681 a14=0x000005E8
-REC_EVENT i=3 off=255 seq=0 loopSeq=0 phase=0x0005 bit=0x02 down=0 vk=0x27 kind=1 ret=0x0B40008D lparam=0xC14D0001 a10=0x4FA052D3 a14=0x000005E8
-REC_EVENT i=4 off=284 seq=0 loopSeq=0 phase=0x0005 bit=0x01 down=1 vk=0x25 kind=0 ret=0x0B40008D lparam=0x014B0001 a10=0x4FCD9C9D a14=0x000005E8
-REC_EVENT i=5 off=335 seq=0 loopSeq=0 phase=0x0005 bit=0x01 down=0 vk=0x25 kind=1 ret=0x0B40008D lparam=0xC14B0001 a10=0x501A54DB a14=0x000005E8
-REC_EVENT i=6 off=353 seq=0 loopSeq=0 phase=0x0005 bit=0x02 down=1 vk=0x27 kind=0 ret=0x0B40008D lparam=0x014D0001 a10=0x5036FAEB a14=0x000005E8
-REC_EVENT i=7 off=404 seq=0 loopSeq=0 phase=0x0005 bit=0x02 down=0 vk=0x27 kind=1 ret=0x0B40008D lparam=0xC14D0001 a10=0x5083B51D a14=0x000005E8
-REC_EVENT_MATCH t=0 mask=0x00 changed=0x00 evt=none
-REC_EVENT_MATCH t=125 mask=0x01 changed=0x01 evtOff=125 dOff=+0 evtBit=0x01 down=1 vk=0x25 kind=0
-REC_EVENT_MATCH t=175 mask=0x00 changed=0x01 evtOff=175 dOff=+0 evtBit=0x01 down=0 vk=0x25 kind=1
-REC_EVENT_MATCH t=205 mask=0x02 changed=0x02 evtOff=205 dOff=+0 evtBit=0x02 down=1 vk=0x27 kind=0
-REC_EVENT_MATCH t=255 mask=0x00 changed=0x02 evtOff=255 dOff=+0 evtBit=0x02 down=0 vk=0x27 kind=1
-REC_EVENT_MATCH t=284 mask=0x01 changed=0x01 evtOff=284 dOff=+0 evtBit=0x01 down=1 vk=0x25 kind=0
-REC_EVENT_MATCH t=335 mask=0x00 changed=0x01 evtOff=335 dOff=+0 evtBit=0x01 down=0 vk=0x25 kind=1
-REC_EVENT_MATCH t=353 mask=0x02 changed=0x02 evtOff=353 dOff=+0 evtBit=0x02 down=1 vk=0x27 kind=0
-REC_EVENT_MATCH t=404 mask=0x00 changed=0x02 evtOff=404 dOff=+0 evtBit=0x02 down=0 vk=0x27 kind=1
-PLAY_EVENT_DISPATCH i=0 recOff=125 recSeq=0 recCyc=0 recLoop=0 playOff=125 dOff=+0 playFrame=335 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=1 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=1 recOff=175 recSeq=0 recCyc=0 recLoop=0 playOff=175 dOff=+0 playFrame=385 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=2 recOff=205 recSeq=0 recCyc=0 recLoop=0 playOff=205 dOff=+0 playFrame=415 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=3 recOff=255 recSeq=0 recCyc=0 recLoop=0 playOff=255 dOff=+0 playFrame=465 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=4 recOff=284 recSeq=0 recCyc=0 recLoop=0 playOff=284 dOff=+0 playFrame=494 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=5 recOff=335 recSeq=0 recCyc=0 recLoop=0 playOff=335 dOff=+0 playFrame=545 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=6 recOff=353 recSeq=0 recCyc=0 recLoop=0 playOff=353 dOff=+0 playFrame=563 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH i=7 recOff=404 recSeq=0 recCyc=0 recLoop=0 playOff=404 dOff=+0 playFrame=614 playCyc=255 playLoop=0 src=2 mode=12 gateNeed=0 gateHave=0 gateSeen=2 gateSkip=0 disp=1
-PLAY_EVENT_DISPATCH_SUMMARY: recEvents=8 shown=8 logged=8 dispCalls=8 avgDOff=+0.000 maxAbsDOff=0
-PLAY_EVENT_LOOP_SUMMARY: needNonZero=0 matched=0 dispatched=0 blocked=0 missing=0 gateSeen=0 gateSkip=0 maxGateSkip=0
-EVENT_RESP_LOG: shown=8 win=6
-EVENT_RESP i=0 off=125 playOff=125 seq=0 phase=0x0005 bit=0x01 down=1 disp=1 maskPre=0x00 maskPost=0x01 recDx6=-0.001892 playDx6=-0.002808 errDx=-0.000916 recDz6=+0.383202 playDz6=+0.384644 errDz=+0.001442 errGainX=-0.000916 errGainZ=-0.005085
-EVENT_RESP i=1 off=175 playOff=175 seq=0 phase=0x0005 bit=0x01 down=0 disp=1 maskPre=0x01 maskPost=0x00 recDx6=-0.158508 playDx6=-0.147888 errDx=+0.010620 recDz6=+0.378555 playDz6=+0.356247 errDz=-0.022308 errGainX=+0.012207 errGainZ=+0.025040
-EVENT_RESP i=2 off=205 playOff=205 seq=0 phase=0x0005 bit=0x02 down=1 disp=1 maskPre=0x00 maskPost=0x02 recDx6=-0.109497 playDx6=-0.134583 errDx=-0.025085 recDz6=+0.462559 playDz6=+0.422058 errDz=-0.040501 errGainX=+0.012207 errGainZ=+0.047028
-EVENT_RESP i=3 off=255 playOff=255 seq=0 phase=0x0005 bit=0x02 down=0 disp=1 maskPre=0x02 maskPost=0x00 recDx6=+0.145691 playDx6=+0.157837 errDx=+0.012146 recDz6=+0.589584 playDz6=+0.520599 errDz=-0.068985 errGainX=-0.014282 errGainZ=+0.080898
-EVENT_RESP i=4 off=284 playOff=284 seq=0 phase=0x0005 bit=0x01 down=1 disp=1 maskPre=0x00 maskPost=0x01 recDx6=+0.127319 playDx6=+0.137939 errDx=+0.010620 recDz6=+0.646568 playDz6=+0.606888 errDz=-0.039680 errGainX=+0.012451 errGainZ=+0.047302
-EVENT_RESP i=5 off=335 playOff=335 seq=0 phase=0x0005 bit=0x01 down=0 disp=1 maskPre=0x01 maskPost=0x00 recDx6=-0.094788 playDx6=-0.068359 errDx=+0.026428 recDz6=+0.623650 playDz6=+0.603271 errDz=-0.020378 errGainX=+0.030334 errGainZ=+0.024239
-EVENT_RESP i=6 off=353 playOff=353 seq=0 phase=0x0005 bit=0x02 down=1 disp=1 maskPre=0x00 maskPost=0x02 recDx6=-0.105774 playDx6=-0.069702 errDx=+0.036072 recDz6=+0.653816 playDz6=+0.651978 errDz=-0.001839 errGainX=+0.041870 errGainZ=+0.006493
-EVENT_RESP i=7 off=404 playOff=404 seq=0 phase=0x0005 bit=0x02 down=0 disp=1 maskPre=0x02 maskPost=0x00 recDx6=+0.108215 playDx6=+0.161926 errDx=+0.053711 recDz6=+0.635292 playDz6=+0.631187 errDz=-0.004105 errGainX=+0.062683 errGainZ=+0.004646
-TRANS_PHASE t=0 mask=0x00 recDiEdge=-1 playDiPreEdge=-1 playDiPostEdge=-1 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=0 playPhase@t=0 dPhase@t=+0 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=125 mask=0x01 recDiEdge=-1 playDiPreEdge=125 playDiPostEdge=125 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=125 playPhase@t=0 dPhase@t=-125 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=175 mask=0x00 recDiEdge=-1 playDiPreEdge=175 playDiPostEdge=175 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=175 playPhase@t=0 dPhase@t=-175 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=205 mask=0x02 recDiEdge=-1 playDiPreEdge=205 playDiPostEdge=205 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=205 playPhase@t=0 dPhase@t=-205 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=255 mask=0x00 recDiEdge=-1 playDiPreEdge=255 playDiPostEdge=255 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=255 playPhase@t=0 dPhase@t=-255 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=284 mask=0x01 recDiEdge=-1 playDiPreEdge=284 playDiPostEdge=284 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=284 playPhase@t=0 dPhase@t=-284 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=335 mask=0x00 recDiEdge=-1 playDiPreEdge=335 playDiPostEdge=335 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=335 playPhase@t=0 dPhase@t=-335 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=353 mask=0x02 recDiEdge=-1 playDiPreEdge=353 playDiPostEdge=353 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=353 playPhase@t=0 dPhase@t=-353 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE t=404 mask=0x00 recDiEdge=-1 playDiPreEdge=404 playDiPostEdge=404 dDiPre=n/a dDiPost=n/a recEffEdge=-1 playEffPreEdge=-1 playEffPostEdge=-1 dEffPre=n/a dEffPost=n/a recActEdge=-1 playActPreEdge=-1 playActPostEdge=-1 dActPre=n/a dActPost=n/a recCycle@t=0 playCycle@t=0 dCycle@t=+0 recPhase@t=404 playPhase@t=0 dPhase@t=-404 dPhaseDi=n/a dPhaseEff=n/a
-TRANS_PHASE_SUMMARY: n=9 diPrePairs=0 diPostPairs=0 effPrePairs=0 effPostPairs=0 actPrePairs=0 actPostPairs=0 avgDDiPre=n/a avgDDiPost=n/a avgDEffPre=n/a avgDEffPost=n/a avgDActPre=n/a avgDActPost=n/a avgDPhaseDi=n/a avgDPhaseEff=n/a
-ERR_BY_MASK mask=0x00 n=296 meanAbsDx=0.343607 meanAbsDz=1.543132 rmsDx=0.596420 rmsDz=1.919086 biasDx=+0.341122 biasDz=-1.543132 meanDDx=+0.002914 meanDDz=+0.006547
-ERR_BY_MASK mask=0x01 n=101 meanAbsDx=0.034119 meanAbsDz=1.860457 rmsDx=0.047393 rmsDz=1.945279 biasDx=+0.031838 biasDz=-1.860457 meanDDx=+0.000932 meanDDz=+0.003471
-ERR_BY_MASK mask=0x02 n=101 meanAbsDx=0.226244 meanAbsDz=2.188482 rmsDx=0.302514 rmsDz=2.243291 biasDx=+0.182462 biasDz=-2.188482 meanDDx=+0.004437 meanDDz=+0.006514
-SEG_ERR k=1 mask=0x00 idx=0..124 len=125 (insufficient valid samples) steer_ratio=n/a
-SEG_ERR k=2 mask=0x01 idx=125..174 len=50 dx0=0.004883 dx1=0.013184 ddx_per_tick=+0.000166 dz0=1.271194 dz1=1.316265 ddz_per_tick=+0.000901 steer_ratio=0.9993
-SEG_ERR k=3 mask=0x00 idx=175..204 len=30 dx0=0.014771 dx1=0.008484 ddx_per_tick=-0.000210 dz0=1.318996 dz1=1.436478 ddz_per_tick=+0.003916 steer_ratio=0.9690
-SEG_ERR k=4 mask=0x02 idx=205..254 len=50 dx0=0.004395 dx1=0.039368 ddx_per_tick=+0.000699 dz0=1.443005 dz1=2.037540 ddz_per_tick=+0.011891 steer_ratio=1.0270
-SEG_ERR k=5 mask=0x00 idx=255..283 len=29 dx0=0.037231 dx1=0.026917 ddx_per_tick=-0.000356 dz0=2.049454 dz1=2.259041 ddz_per_tick=+0.007227 steer_ratio=1.0033
-SEG_ERR k=6 mask=0x01 idx=284..334 len=51 dx0=0.028748 dx1=0.112732 ddx_per_tick=+0.001647 dz0=2.266663 dz1=2.568214 ddz_per_tick=+0.005913 steer_ratio=0.9644
-SEG_ERR k=7 mask=0x00 idx=335..352 len=18 dx0=0.116638 dx1=0.202515 ddx_per_tick=+0.004771 dz0=2.572075 dz1=2.626251 ddz_per_tick=+0.003010 steer_ratio=0.9421
-SEG_ERR k=8 mask=0x02 idx=353..403 len=51 dx0=0.208313 dx1=0.619812 ddx_per_tick=+0.008069 dz0=2.630905 dz1=2.683083 ddz_per_tick=+0.001023 steer_ratio=0.8972
-SEG_ERR k=9 mask=0x00 idx=404..499 len=96 (insufficient valid samples) steer_ratio=1.9469
-EDGE_ERR t=125 preDx=0.004852 postDx=0.004242 dDx=-0.000610 preDz=1.281243 postDz=1.268858 dDz=-0.012385 lag=-1 mse=0.000014018
-EDGE_ERR t=175 preDx=0.008507 postDx=0.022659 dDx=+0.014153 preDz=1.311726 postDz=1.335563 dDz=+0.023838 lag=+1 mse=0.000080696
-EDGE_ERR t=205 preDx=0.020966 postDx=0.014359 dDx=-0.006607 preDz=1.423312 postDz=1.473768 dDz=+0.050456 lag=-1 mse=0.001185038
-EDGE_ERR t=255 preDx=0.045906 postDx=0.028122 dDx=-0.017784 preDz=1.995201 postDz=2.101270 dDz=+0.106069 lag=+2 mse=0.000507503
-EDGE_ERR t=284 preDx=0.020813 postDx=0.036758 dDx=+0.015945 preDz=2.231009 postDz=2.296384 dDz=+0.065375 lag=+3 mse=0.001177937
-EDGE_ERR t=335 preDx=0.100548 postDx=0.136345 dDx=+0.035797 preDz=2.553272 postDz=2.587471 dDz=+0.034199 lag=+3 mse=0.004870961
-EDGE_ERR t=353 preDx=0.182152 postDx=0.236046 dDx=+0.053894 preDz=2.613079 postDz=2.635699 dDz=+0.022620 lag=+3 mse=0.038693508
-EDGE_ERR t=404 preDx=0.588623 postDx=0.669052 dDx=+0.080429 preDz=2.680631 postDz=2.686604 dDz=+0.005973 lag=-3 mse=0.483724046
-EDGE_TIMING_SUMMARY: early=3 aligned=0 late=5 avgShift=+0.875 ticks
-STEER_TIMING_NEAR_TRANSITION: transition=125 bestShift=-1 (play_early) mse=0.000014018
-DRIFT_TRANSITION_WINDOW: idx=122..133
-DRIFT_TICK i=122 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=332 playPostFrm=332 dFrm=332 recCyc=0 playCyc=0 dCyc=+0 recPhase=122 playPhase=0 dPhase=-122 recX=526.356506 playX=526.361389 dx=0.004883 dDx=0.000000 recZ=55.378044 playZ=54.095871 dz=1.282173 dDz=-0.003551
-DRIFT_TICK i=123 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=333 playPostFrm=333 dFrm=333 recCyc=0 playCyc=0 dCyc=+0 recPhase=123 playPhase=0 dPhase=-123 recX=526.356262 playX=526.361145 dx=0.004883 dDx=0.000000 recZ=55.441608 playZ=54.163097 dz=1.278511 dDz=-0.003662
-DRIFT_TICK i=124 mask=0x00 recDi=0x00 playDiPre=0x00 playDiPost=0x00 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=334 playPostFrm=334 dFrm=334 recCyc=0 playCyc=0 dCyc=+0 recPhase=124 playPhase=0 dPhase=-124 recX=526.356018 playX=526.360901 dx=0.004883 dDx=0.000000 recZ=55.505238 playZ=54.230400 dz=1.274837 dDz=-0.003674
-DRIFT_TICK i=125 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=335 playPostFrm=335 dFrm=335 recCyc=0 playCyc=0 dCyc=+0 recPhase=125 playPhase=0 dPhase=-125 recX=526.355774 playX=526.360657 dx=0.004883 dDx=0.000000 recZ=55.568932 playZ=54.297737 dz=1.271194 dDz=-0.003643
-DRIFT_TICK i=126 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=336 playPostFrm=336 dFrm=336 recCyc=0 playCyc=0 dCyc=+0 recPhase=126 playPhase=0 dPhase=-126 recX=526.355530 playX=526.360413 dx=0.004883 dDx=0.000000 recZ=55.632687 playZ=54.365120 dz=1.267567 dDz=-0.003628
-DRIFT_TICK i=127 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=337 playPostFrm=337 dFrm=337 recCyc=0 playCyc=0 dCyc=+0 recPhase=127 playPhase=0 dPhase=-127 recX=526.355286 playX=526.360107 dx=0.004822 dDx=-0.000061 recZ=55.696491 playZ=54.429611 dz=1.266880 dDz=-0.000687
-DRIFT_TICK i=128 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=338 playPostFrm=338 dFrm=338 recCyc=0 playCyc=0 dCyc=+0 recPhase=128 playPhase=0 dPhase=-128 recX=526.355042 playX=526.359741 dx=0.004700 dDx=-0.000122 recZ=55.760342 playZ=54.492725 dz=1.267616 dDz=0.000736
-DRIFT_TICK i=129 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=339 playPostFrm=339 dFrm=339 recCyc=0 playCyc=0 dCyc=+0 recPhase=129 playPhase=0 dPhase=-129 recX=526.354736 playX=526.359253 dx=0.004517 dDx=-0.000183 recZ=55.824242 playZ=54.555893 dz=1.268349 dDz=0.000732
-DRIFT_TICK i=130 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=340 playPostFrm=340 dFrm=340 recCyc=0 playCyc=0 dCyc=+0 recPhase=130 playPhase=0 dPhase=-130 recX=526.354370 playX=526.358643 dx=0.004272 dDx=-0.000244 recZ=55.888176 playZ=54.619106 dz=1.269070 dDz=0.000721
-DRIFT_TICK i=131 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=341 playPostFrm=341 dFrm=341 recCyc=0 playCyc=0 dCyc=+0 recPhase=131 playPhase=0 dPhase=-131 recX=526.353882 playX=526.357849 dx=0.003967 dDx=-0.000305 recZ=55.952133 playZ=54.682381 dz=1.269753 dDz=0.000683
-DRIFT_TICK i=132 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=342 playPostFrm=342 dFrm=342 recCyc=0 playCyc=0 dCyc=+0 recPhase=132 playPhase=0 dPhase=-132 recX=526.353271 playX=526.356873 dx=0.003601 dDx=-0.000366 recZ=56.016094 playZ=54.745636 dz=1.270458 dDz=0.000706
-DRIFT_TICK i=133 mask=0x01 recDi=0x00 playDiPre=0x01 playDiPost=0x01 recEff=0x00 playEffPre=0x0F playEffPost=0x0F recAct=0x00 playActPre=0x3D playActPost=0x3D recFrm=0 playFrm=343 playPostFrm=343 dFrm=343 recCyc=0 playCyc=0 dCyc=+0 recPhase=133 playPhase=0 dPhase=-133 recX=526.352478 playX=526.355652 dx=0.003174 dDx=-0.000427 recZ=56.080048 playZ=54.808872 dz=1.271175 dDz=0.000717
-DRIFT_SCORECARD: driftX=1.401917 driftZ=2.939727783 firstDrift=72 onsetAvgLag=0.000 onsetSamples=4 edgeEarly=3 edgeAligned=0 edgeLate=5 edgeAvgShift=0.875
-DRIFT_SCORECARD_DIR: onsetLagL=0.000 samplesL=2 onsetLagR=0.000 samplesR=2 onsetSkew=0.000
-VERDICT: steering=PASS replay_steered=PASS zero_drift=FAIL
+VERDICT: steering=PASS replay_steered=PASS zero_drift=PASS

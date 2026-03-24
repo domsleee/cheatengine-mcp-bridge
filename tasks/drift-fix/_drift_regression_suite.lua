@@ -28,6 +28,11 @@ local function slog(msg)
   end
 end
 
+local function truncateLog()
+  local f = io.open(LOG_PATH, "w")
+  if f then f:close() end
+end
+
 local function writeCsvHeader()
   local f = io.open(CSV_PATH, "w")
   if not f then return end
@@ -275,6 +280,11 @@ local CASES = rawget(_G, "FT_REG_CASES") or {
   },
 }
 
+if REG_REPLAY_REPEATS < 1 then
+  error("FT_REG_REPLAY_REPEATS must be >= 1 (was " .. tostring(REG_REPLAY_REPEATS) .. "). Replay validation requires at least one replay run.")
+end
+
+truncateLog()
 writeCsvHeader()
 slog(string.format("REGRESSION_START cases=%d replayRepeats=%d maxTicks=%d branch=%s", #CASES, REG_REPLAY_REPEATS, REG_MAX_TICKS, REG_BRANCH))
 
