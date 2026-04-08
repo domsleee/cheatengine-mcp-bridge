@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, tas-loop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust:
+    name: Rust (supreme-service)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: skills/supreme-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: skills/supreme-service
+
+      - name: Build
+        run: cargo build
+
+      - name: Test
+        run: cargo test
+
+      - name: Clippy
+        run: cargo clippy -- -D warnings
+
+  python:
+    name: Python (MCP server)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile check
+        run: python -m py_compile MCP_Server/mcp_cheatengine.py
+
+      - name: Compile check (tests)
+        run: python -m py_compile MCP_Server/test_mcp.py

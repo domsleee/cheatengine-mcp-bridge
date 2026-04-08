@@ -350,7 +350,7 @@ fn launch_ce_in_user_session(cmd_line: &str) -> Result<u32, String> {
 
         // 4. Build STARTUPINFOW targeting the default interactive desktop.
         let desktop: Vec<u16> = "WinSta0\\Default\0".encode_utf16().collect();
-        let mut si = STARTUPINFOW {
+        let si = STARTUPINFOW {
             cb: std::mem::size_of::<STARTUPINFOW>() as u32,
             lpDesktop: windows::core::PWSTR(desktop.as_ptr() as *mut _),
             dwFlags: windows::Win32::System::Threading::STARTF_USESHOWWINDOW,
@@ -373,7 +373,7 @@ fn launch_ce_in_user_session(cmd_line: &str) -> Result<u32, String> {
             CREATE_NEW_CONSOLE,
             None,
             None,
-            &mut si,
+            &si,
             &mut pi,
         )
         .map_err(|e| {
